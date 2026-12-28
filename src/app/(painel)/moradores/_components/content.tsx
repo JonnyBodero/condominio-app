@@ -9,6 +9,7 @@ import {
   Phone,
   Search,
   Send,
+  Trash2,
   UserCheck,
   UserPlus,
   UserX,
@@ -36,6 +37,7 @@ import {
   RESIDENT_STATUS_LABELS,
 } from "@/lib/labels";
 
+import { deleteResidentAction } from "../_actions/delete-resident";
 import { inactivateResidentAction } from "../_actions/inactivate-resident";
 import { reactivateResidentAction } from "../_actions/reactivate-resident";
 import { resendInviteAction } from "../_actions/resend-invite";
@@ -78,6 +80,8 @@ export function ResidentsContent({
   );
   const [linksResidentId, setLinksResidentId] = useState<string | null>(null);
   const [inactivatingResident, setInactivatingResident] =
+    useState<ResidentListItem | null>(null);
+  const [deletingResident, setDeletingResident] =
     useState<ResidentListItem | null>(null);
   const [isActionPending, startActionTransition] = useTransition();
   const [isNavigating, startNavigationTransition] = useTransition();
@@ -187,6 +191,45 @@ export function ResidentsContent({
       } catch {
         toast.error(
           "Não foi possível reativar o morador. Verifique sua conexão e tente novamente.",
+        );
+      }
+    });
+  }
+
+  function handleConfirmDelete() {
+    if (!deletingResident) {
+      return;
+    }
+
+    const resident = deletingResident;
+
+    startActionTransition(async () => {
+      try {
+        const result = await deleteResidentAction({ id: resident.id });
+
+        if (!result.success) {
+          toast.error(result.message);
+
+          if (
+            result.code === "CONFLICT" ||
+            result.code === "NOT_FOUND" ||
+            result.code === "BLOCKED"
+          ) {
+            setDeletingResident(null);
+            if (result.code !== "BLOCKED") {
+              router.refresh();
+            }
+          }
+
+          return;
+        }
+
+        toast.success(result.message);
+        setDeletingResident(null);
+        router.refresh();
+      } catch {
+        toast.error(
+          "Não foi possível excluir o morador. Verifique sua conexão e tente novamente.",
         );
       }
     });
@@ -520,6 +563,17 @@ export function ResidentsContent({
                         Reativar
                       </Button>
                     ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setDeletingResident(resident)}
+                      disabled={isActionPending}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Excluir
+                    </Button>
                   </div>
                 </li>
               ))}
@@ -572,6 +626,25 @@ export function ResidentsContent({
         destructive
         isPending={isActionPending}
         onConfirm={handleConfirmInactivate}
+      />
+
+      <ConfirmDialog
+        open={deletingResident !== null}
+        onOpenChange={(open) => {
+          if (!open && !isActionPending) {
+            setDeletingResident(null);
+          }
+        }}
+        title="Excluir morador"
+        description={
+          deletingResident
+            ? `Tem certeza que deseja excluir permanentemente ${deletingResident.name}? Vínculos, perfil e acesso no Supabase Auth serão removidos. A exclusão só é permitida para moradores sem histórico em ocorrências, comentários, histórico ou taxas.`
+            : ""
+        }
+        confirmLabel="Excluir morador"
+        destructive
+        isPending={isActionPending}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );

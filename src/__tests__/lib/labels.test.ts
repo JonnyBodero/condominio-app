@@ -12,7 +12,11 @@ import {
 
 describe("labels", () => {
   it("mapeia papéis e status de unidade", () => {
-    expect(ROLE_LABELS).toEqual({ ADMIN: "Administrador", MORADOR: "Morador" });
+    expect(ROLE_LABELS).toEqual({
+      ADMIN: "Administrador",
+      FUNCIONARIO: "Funcionário",
+      MORADOR: "Morador",
+    });
     expect(UNIT_STATUS_LABELS).toEqual({ ATIVA: "Ativa", INATIVA: "Inativa" });
   });
 

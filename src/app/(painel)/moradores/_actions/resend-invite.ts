@@ -15,6 +15,7 @@ import {
   type ResidentIdInput,
 } from "../schema";
 import {
+  getResidentInviteErrorMessage,
   isEmailAlreadyRegisteredError,
   RESIDENT_INVITE_FAILED_MESSAGE,
 } from "./shared";
@@ -79,7 +80,7 @@ export async function resendInviteAction(
       if (!isEmailAlreadyRegisteredError(inviteError)) {
         return {
           success: false,
-          message: RESIDENT_INVITE_FAILED_MESSAGE,
+          message: getResidentInviteErrorMessage(inviteError),
           code: "INVITE_FAILED",
         };
       }
@@ -92,7 +93,7 @@ export async function resendInviteAction(
       if (recoveryError) {
         return {
           success: false,
-          message: RESIDENT_INVITE_FAILED_MESSAGE,
+          message: getResidentInviteErrorMessage(recoveryError),
           code: "INVITE_FAILED",
         };
       }

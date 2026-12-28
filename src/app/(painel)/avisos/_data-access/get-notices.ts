@@ -12,10 +12,11 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { connection } from "next/server";
 
 import { getDb } from "@/db";
 import { notices, profiles } from "@/db/schema";
-import { requireAdmin, requireAuth, requireResident } from "@/lib/session";
+import { requireAuth, requireResident, requireStaffOrAdmin } from "@/lib/session";
 
 import {
   getNoticeSituation,
@@ -93,7 +94,8 @@ const noticeListSelection = {
 export async function getNoticesForAdmin(
   filters: NoticeFilters,
 ): Promise<NoticeListItem[]> {
-  await requireAdmin();
+  await requireStaffOrAdmin();
+  await connection();
 
   const database = getDb();
   const now = new Date();
@@ -126,6 +128,7 @@ export async function getPublishedNoticesForResident(): Promise<
   NoticeListItem[]
 > {
   await requireResident();
+  await connection();
 
   const database = getDb();
   const now = new Date();
@@ -150,6 +153,7 @@ export async function getNoticeById(
   id: string,
 ): Promise<NoticeDetail | null> {
   const user = await requireAuth();
+  await connection();
   const database = getDb();
   const now = new Date();
   const conditions: SQL[] = [eq(notices.id, id)];

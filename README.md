@@ -1,6 +1,6 @@
 # Gestão de Condomínio
 
-Aplicativo web para gestão de um condomínio residencial, com dois papéis de acesso: **ADMIN** (síndico/administrador) e **MORADOR**. O ADMIN mantém unidades e moradores, publica avisos, acompanha ocorrências e controla taxas condominiais; o MORADOR consulta suas unidades, avisos, ocorrências e taxas e pode abrir ocorrências.
+Aplicativo web para gestão de um condomínio residencial, com três papéis de acesso: **ADMIN** (síndico/administrador), **FUNCIONARIO** (operação diária de avisos e ocorrências) e **MORADOR**. O ADMIN mantém unidades, moradores, usuários e papéis, publica avisos, acompanha ocorrências e controla taxas condominiais; o FUNCIONARIO acessa painel, avisos e ocorrências; o MORADOR consulta suas unidades, avisos, ocorrências e taxas e pode abrir ocorrências.
 
 Especificação completa: [`docs/prd/condominio.md`](docs/prd/condominio.md).
 
@@ -28,6 +28,8 @@ Copie `.env.example` para `.env.local` e preencha os valores:
 
 Os arquivos `.env*` estão no `.gitignore`; nunca versione segredos.
 
+> **Convites de moradores:** o envio do convite por e-mail usa o `inviteUserByEmail` do Supabase Auth. Informe um e-mail real (domínio existente e que aceite receber mensagens) e mantenha o envio de e-mails configurado no Supabase Auth, respeitando os limites de envio do provedor; domínios fictícios, limites atingidos ou falhas de envio impedem a entrega do convite.
+
 ## Comandos
 
 ```bash
@@ -52,7 +54,7 @@ Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, helpers de d
 ## Estrutura
 
 - `src/app/(auth)/login` — login e ações de autenticação (`sign-in`, `sign-out`)
-- `src/app/(painel)/` — módulos `painel`, `unidades`, `moradores`, `avisos`, `ocorrencias` e `taxas`, cada um com `page.tsx`, `_components/`, `_actions/` e `_data-access/`
+- `src/app/(painel)/` — módulos `painel`, `unidades`, `moradores`, `usuarios`, `avisos`, `ocorrencias` e `taxas`, cada um com `page.tsx`, `_components/`, `_actions/` e `_data-access/`
 - `src/lib/` — sessão/autorização (`session.ts`), Supabase server client, formatação, datas, labels, validação de erros e env
 - `src/db/` — schema Drizzle e conexão preguiçosa com o banco
 - `src/components/` — componentes compartilhados (UI Shadcn e diálogos)

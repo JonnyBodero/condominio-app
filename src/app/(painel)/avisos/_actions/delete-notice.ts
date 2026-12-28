@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { notices } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -17,7 +17,7 @@ import { revalidateNoticePaths } from "./shared";
 export async function deleteNoticeAction(
   input: NoticeIdInput,
 ): Promise<NoticeActionResult> {
-  await requireAdminFresh();
+  await requireStaffOrAdminFresh();
 
   const validation = noticeIdSchema.safeParse(input);
 

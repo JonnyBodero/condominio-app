@@ -39,16 +39,16 @@ async function NoticesPageLoader({
   const user = await requireAuth();
   const params = await searchParams;
 
-  if (user.role === "ADMIN") {
-    const filters = parseNoticeFilters(params);
-    const notices = await getNoticesForAdmin(filters);
+  if (user.role === "MORADOR") {
+    const notices = await getPublishedNoticesForResident();
 
-    return <AdminNoticesContent notices={notices} filters={filters} />;
+    return <ResidentNoticesContent notices={notices} />;
   }
 
-  const notices = await getPublishedNoticesForResident();
+  const filters = parseNoticeFilters(params);
+  const notices = await getNoticesForAdmin(filters);
 
-  return <ResidentNoticesContent notices={notices} />;
+  return <AdminNoticesContent notices={notices} filters={filters} />;
 }
 
 function NoticesPageSkeleton() {

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { getDb } from "@/db";
 import { profiles, type UserRole } from "@/db/schema";
+import { isStaffRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 export type SessionUser = {
@@ -43,7 +44,7 @@ export async function getActiveProfileById(
 }
 
 /**
- * Resolve o perfil para o login por senha: morador com convite pendente que
+ * Resolve o perfil para o login por senha: usuário com convite pendente que
  * conclui o primeiro acesso passa automaticamente para ATIVO. Perfis inativos
  * ou inexistentes retornam `null` e não podem entrar.
  */
@@ -179,6 +180,26 @@ export async function requireAdmin(): Promise<SessionUser> {
   return user;
 }
 
+export async function requireStaffOrAdmin(): Promise<SessionUser> {
+  const user = await requireAuth();
+
+  if (!isStaffRole(user.role)) {
+    redirect("/painel");
+  }
+
+  return user;
+}
+
+export async function requireAdminOrResident(): Promise<SessionUser> {
+  const user = await requireAuth();
+
+  if (user.role === "FUNCIONARIO") {
+    redirect("/painel");
+  }
+
+  return user;
+}
+
 export async function requireResident(): Promise<SessionUser> {
   const user = await requireAuth();
 
@@ -203,6 +224,16 @@ export async function requireAdminFresh(): Promise<SessionUser> {
   const user = await requireAuthFresh();
 
   if (user.role !== "ADMIN") {
+    redirect("/painel");
+  }
+
+  return user;
+}
+
+export async function requireStaffOrAdminFresh(): Promise<SessionUser> {
+  const user = await requireAuthFresh();
+
+  if (!isStaffRole(user.role)) {
     redirect("/painel");
   }
 

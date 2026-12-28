@@ -4,6 +4,10 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { profiles, residentUnits, units } from "@/db/schema";
+import {
+  classifyAuthEmailError,
+  getAuthUserCreateErrorMessage,
+} from "@/lib/auth-errors";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { requireAdminFresh } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,6 +19,8 @@ import {
   type ResidentCreateInput,
 } from "../schema";
 import {
+  classifyResidentInviteError,
+  getResidentInviteErrorMessage,
   isEmailAlreadyRegisteredError,
   normalizeEmail,
   normalizePhone,
@@ -44,9 +50,15 @@ export async function createResidentAction(
   const name = validation.data.name.trim();
   const email = normalizeEmail(validation.data.email);
   const phone = normalizePhone(validation.data.phone);
+  const mode = validation.data.mode;
+  const password = validation.data.password;
   const links = validation.data.links ?? [];
   const unitIds = [...new Set(links.map((link) => link.unitId))];
   const database = getDb();
+  const createFailureMessage =
+    mode === "PASSWORD"
+      ? "Não foi possível cadastrar o morador. Tente novamente."
+      : RESIDENT_INVITE_FAILED_MESSAGE;
 
   try {
     const [existingProfile] = await database
@@ -89,29 +101,103 @@ export async function createResidentAction(
     }
 
     const supabaseAdmin = createAdminClient();
-    const { data: inviteData, error: inviteError } =
-      await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-        data: { name },
-      });
+    let authUserId: string;
 
-    if (inviteError || !inviteData.user) {
-      if (isEmailAlreadyRegisteredError(inviteError)) {
+    if (mode === "PASSWORD") {
+      if (!password) {
         return {
           success: false,
           message: "Verifique os campos informados.",
-          code: "DUPLICATE",
-          errors: { email: [RESIDENT_EMAIL_EXISTS_MESSAGE] },
+          code: "VALIDATION",
+          errors: {
+            password: ["Informe uma senha com pelo menos 8 caracteres."],
+          },
         };
       }
 
-      return {
-        success: false,
-        message: RESIDENT_INVITE_FAILED_MESSAGE,
-        code: "INVITE_FAILED",
-      };
-    }
+      const { data: createData, error: createError } =
+        await supabaseAdmin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { name },
+        });
 
-    const authUserId = inviteData.user.id;
+      if (createError || !createData.user) {
+        if (isEmailAlreadyRegisteredError(createError)) {
+          return {
+            success: false,
+            message: "Verifique os campos informados.",
+            code: "DUPLICATE",
+            errors: { email: [RESIDENT_EMAIL_EXISTS_MESSAGE] },
+          };
+        }
+
+        const createMessage = getAuthUserCreateErrorMessage(createError);
+        const errorCode = (createError?.code ?? "").toLowerCase();
+
+        if (errorCode.includes("weak_password")) {
+          return {
+            success: false,
+            message: createMessage,
+            code: "VALIDATION",
+            errors: { password: [createMessage] },
+          };
+        }
+
+        if (classifyAuthEmailError(createError) === "invalid_email") {
+          return {
+            success: false,
+            message: createMessage,
+            code: "VALIDATION",
+            errors: { email: [createMessage] },
+          };
+        }
+
+        return {
+          success: false,
+          message: createMessage,
+          code: "CREATE_FAILED",
+        };
+      }
+
+      authUserId = createData.user.id;
+    } else {
+      const { data: inviteData, error: inviteError } =
+        await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
+          data: { name },
+        });
+
+      if (inviteError || !inviteData.user) {
+        if (isEmailAlreadyRegisteredError(inviteError)) {
+          return {
+            success: false,
+            message: "Verifique os campos informados.",
+            code: "DUPLICATE",
+            errors: { email: [RESIDENT_EMAIL_EXISTS_MESSAGE] },
+          };
+        }
+
+        const inviteMessage = getResidentInviteErrorMessage(inviteError);
+
+        if (classifyResidentInviteError(inviteError) === "invalid_email") {
+          return {
+            success: false,
+            message: inviteMessage,
+            code: "INVITE_FAILED",
+            errors: { email: [inviteMessage] },
+          };
+        }
+
+        return {
+          success: false,
+          message: inviteMessage,
+          code: "INVITE_FAILED",
+        };
+      }
+
+      authUserId = inviteData.user.id;
+    }
 
     try {
       await database.transaction(async (transaction) => {
@@ -137,7 +223,7 @@ export async function createResidentAction(
           email,
           phone,
           role: "MORADOR",
-          status: "CONVITE_PENDENTE",
+          status: mode === "PASSWORD" ? "ATIVO" : "CONVITE_PENDENTE",
         });
 
         if (links.length > 0) {
@@ -189,13 +275,16 @@ export async function createResidentAction(
 
     return {
       success: true,
-      message: "Morador cadastrado e convite enviado com sucesso.",
+      message:
+        mode === "PASSWORD"
+          ? "Morador cadastrado com acesso ativo."
+          : "Morador cadastrado e convite enviado com sucesso.",
     };
   } catch {
     return {
       success: false,
-      message: RESIDENT_INVITE_FAILED_MESSAGE,
-      code: "INVITE_FAILED",
+      message: createFailureMessage,
+      code: mode === "PASSWORD" ? "CREATE_FAILED" : "INVITE_FAILED",
     };
   }
 }

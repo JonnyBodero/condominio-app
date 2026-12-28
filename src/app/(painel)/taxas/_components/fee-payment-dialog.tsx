@@ -70,7 +70,7 @@ function FeePaymentDialogContent({
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const todayInput = formatDateInput(getTodayDateInSaoPaulo());
+  const todayInput = formatDateInput(getTodayDateInSaoPaulo(new Date()));
 
   const form = useForm<FeePaymentFormInput>({
     resolver: zodResolver(feePaymentFormSchema),

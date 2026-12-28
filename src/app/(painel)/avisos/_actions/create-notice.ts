@@ -2,7 +2,7 @@
 
 import { getDb } from "@/db";
 import { notices } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -19,7 +19,7 @@ import {
 export async function createNoticeAction(
   input: NoticeCreateInput,
 ): Promise<NoticeActionResult<{ id: string }>> {
-  const user = await requireAdminFresh();
+  const user = await requireStaffOrAdminFresh();
 
   const validation = noticeCreateSchema.safeParse(input);
 

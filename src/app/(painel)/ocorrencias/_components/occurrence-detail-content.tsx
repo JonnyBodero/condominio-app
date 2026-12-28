@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { UserRole } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
+import { isStaffRole } from "@/lib/roles";
 import {
   OCCURRENCE_CATEGORY_LABELS,
   OCCURRENCE_STATUS_LABELS,
@@ -119,7 +120,7 @@ export function OccurrenceDetailContent({
         </div>
       ) : null}
 
-      {role === "ADMIN" && !isCanceled ? (
+      {isStaffRole(role) && !isCanceled ? (
         <Card className="gap-0 py-0">
           <CardHeader className="border-b px-5 py-4 sm:px-6">
             <CardTitle className="text-base">Gestão da ocorrência</CardTitle>

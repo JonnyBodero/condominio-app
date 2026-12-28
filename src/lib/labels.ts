@@ -13,6 +13,7 @@ export type FeeSituation = FeeStatus | "VENCIDA";
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Administrador",
+  FUNCIONARIO: "Funcionário",
   MORADOR: "Morador",
 };
 

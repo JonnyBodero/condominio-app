@@ -9,7 +9,7 @@ import {
   type OccurrencePriority,
   type OccurrenceStatus,
 } from "@/db/schema";
-import { requireAdmin, requireResident } from "@/lib/session";
+import { requireResident, requireStaffOrAdmin } from "@/lib/session";
 
 export type DashboardOccurrence = {
   id: string;
@@ -37,7 +37,7 @@ const occurrenceSelection = {
 export async function getAdminRecentOccurrences(): Promise<
   DashboardOccurrence[]
 > {
-  await requireAdmin();
+  await requireStaffOrAdmin();
   const database = getDb();
 
   return database

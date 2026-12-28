@@ -1,5 +1,6 @@
 import "server-only";
 import { and, count, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { connection } from "next/server";
 
 import { getDb } from "@/db";
 import { fees } from "@/db/schema";
@@ -45,7 +46,8 @@ export async function getPendingFeesSummary(): Promise<FeesSummary> {
 /** Taxas pendentes com vencimento anterior à data atual em São Paulo. */
 export async function getOverdueFeesSummary(): Promise<FeesSummary> {
   await requireAdmin();
-  return queryPendingFees(lt(fees.dueDate, getTodayDateInSaoPaulo()));
+  await connection();
+  return queryPendingFees(lt(fees.dueDate, getTodayDateInSaoPaulo(new Date())));
 }
 
 /** Taxas pendentes das unidades ativas vinculadas ao MORADOR autenticado. */
@@ -63,6 +65,7 @@ export async function getResidentPendingFeesSummary(): Promise<FeesSummary> {
 /** Taxas vencidas das unidades ativas vinculadas ao MORADOR autenticado. */
 export async function getResidentOverdueFeesSummary(): Promise<FeesSummary> {
   const user = await requireResident();
+  await connection();
   const unitIds = await findActiveResidentUnitIds(user.id);
 
   if (unitIds.length === 0) {
@@ -72,7 +75,7 @@ export async function getResidentOverdueFeesSummary(): Promise<FeesSummary> {
   return queryPendingFees(
     and(
       inArray(fees.unitId, unitIds),
-      lt(fees.dueDate, getTodayDateInSaoPaulo()),
+      lt(fees.dueDate, getTodayDateInSaoPaulo(new Date())),
     ),
   );
 }

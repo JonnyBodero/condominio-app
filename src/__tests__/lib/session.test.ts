@@ -10,9 +10,12 @@ import {
   getSessionState,
   requireAdmin,
   requireAdminFresh,
+  requireAdminOrResident,
   requireAuth,
   requireAuthFresh,
   requireResident,
+  requireStaffOrAdmin,
+  requireStaffOrAdminFresh,
   resolveProfileForSignIn,
   type SessionUser,
 } from "@/lib/session";
@@ -52,6 +55,13 @@ const adminProfile: SessionUser = {
   name: "Bruno Souza",
   email: "bruno@example.com",
   role: "ADMIN",
+};
+
+const staffProfile: SessionUser = {
+  id: "user-staff",
+  name: "Carla Lima",
+  email: "carla@example.com",
+  role: "FUNCIONARIO",
 };
 
 type Row = Record<string, unknown>;
@@ -351,6 +361,15 @@ describe("requireAuth / requireAdmin / requireResident", () => {
     expect(mockedRedirect).toHaveBeenCalledWith("/painel");
   });
 
+  it("requireAdmin bloqueia FUNCIONARIO nas rotas administrativas", async () => {
+    mockSupabaseAuth({ id: staffProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([staffProfile]);
+    useDbMock(state);
+
+    await expect(requireAdmin()).rejects.toThrow("REDIRECT:/painel");
+  });
+
   it("requireAdminFresh redireciona morador para /painel", async () => {
     mockSupabaseAuth({ id: residentProfile.id });
     const state = createDbMock();
@@ -358,6 +377,85 @@ describe("requireAuth / requireAdmin / requireResident", () => {
     useDbMock(state);
 
     await expect(requireAdminFresh()).rejects.toThrow("REDIRECT:/painel");
+  });
+
+  it("requireAdminFresh bloqueia FUNCIONARIO", async () => {
+    mockSupabaseAuth({ id: staffProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([staffProfile]);
+    useDbMock(state);
+
+    await expect(requireAdminFresh()).rejects.toThrow("REDIRECT:/painel");
+  });
+
+  it("requireStaffOrAdmin permite ADMIN e FUNCIONARIO", async () => {
+    mockSupabaseAuth({ id: staffProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([staffProfile]);
+    useDbMock(state);
+
+    await expect(requireStaffOrAdmin()).resolves.toEqual(staffProfile);
+
+    mockSupabaseAuth({ id: adminProfile.id });
+    const adminState = createDbMock();
+    adminState.selectResults.push([adminProfile]);
+    useDbMock(adminState);
+
+    await expect(requireStaffOrAdmin()).resolves.toEqual(adminProfile);
+  });
+
+  it("requireStaffOrAdmin redireciona MORADOR para /painel", async () => {
+    mockSupabaseAuth({ id: residentProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([residentProfile]);
+    useDbMock(state);
+
+    await expect(requireStaffOrAdmin()).rejects.toThrow("REDIRECT:/painel");
+  });
+
+  it("requireStaffOrAdminFresh permite FUNCIONARIO e bloqueia MORADOR", async () => {
+    mockSupabaseAuth({ id: staffProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([staffProfile]);
+    useDbMock(state);
+
+    await expect(requireStaffOrAdminFresh()).resolves.toEqual(staffProfile);
+
+    mockSupabaseAuth({ id: residentProfile.id });
+    const residentState = createDbMock();
+    residentState.selectResults.push([residentProfile]);
+    useDbMock(residentState);
+
+    await expect(requireStaffOrAdminFresh()).rejects.toThrow(
+      "REDIRECT:/painel",
+    );
+  });
+
+  it("requireAdminOrResident bloqueia FUNCIONARIO nas rotas financeiras", async () => {
+    mockSupabaseAuth({ id: staffProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([staffProfile]);
+    useDbMock(state);
+
+    await expect(requireAdminOrResident()).rejects.toThrow(
+      "REDIRECT:/painel",
+    );
+  });
+
+  it("requireAdminOrResident permite ADMIN e MORADOR", async () => {
+    mockSupabaseAuth({ id: residentProfile.id });
+    const state = createDbMock();
+    state.selectResults.push([residentProfile]);
+    useDbMock(state);
+
+    await expect(requireAdminOrResident()).resolves.toEqual(residentProfile);
+
+    mockSupabaseAuth({ id: adminProfile.id });
+    const adminState = createDbMock();
+    adminState.selectResults.push([adminProfile]);
+    useDbMock(adminState);
+
+    await expect(requireAdminOrResident()).resolves.toEqual(adminProfile);
   });
 
   it("requireResident retorna o morador autenticado", async () => {

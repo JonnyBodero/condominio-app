@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -19,13 +19,13 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 import { updateResidentAction } from "../_actions/update-resident";
 import {
@@ -45,11 +45,12 @@ function getDefaultValues(
 ): ResidentEditFormInput {
   return {
     name: resident?.name ?? "",
+    email: resident?.email ?? "",
     phone: resident?.phone ?? "",
   };
 }
 
-/** Diálogo de edição dos dados do morador (e-mail somente leitura). */
+/** Diálogo de edição dos dados do morador, incluindo o e-mail de login. */
 export function ResidentEditDialog(props: ResidentEditDialogProps) {
   if (!props.open) {
     return null;
@@ -63,7 +64,6 @@ function ResidentEditDialogContent({
   resident,
 }: ResidentEditDialogProps) {
   const router = useRouter();
-  const emailInputId = useId();
   const [serverError, setServerError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -108,7 +108,11 @@ function ResidentEditDialogContent({
                 continue;
               }
 
-              if (field === "name" || field === "phone") {
+              if (
+                field === "name" ||
+                field === "email" ||
+                field === "phone"
+              ) {
                 form.setError(field, { message });
               }
             }
@@ -136,7 +140,8 @@ function ResidentEditDialogContent({
         <DialogHeader>
           <DialogTitle>Editar morador</DialogTitle>
           <DialogDescription>
-            Atualize nome e telefone. O e-mail de login não pode ser alterado.
+            Atualize nome, e-mail de login e telefone. A alteração de e-mail é
+            sincronizada com o Supabase Auth.
           </DialogDescription>
         </DialogHeader>
 
@@ -146,21 +151,6 @@ function ResidentEditDialogContent({
             className="space-y-4"
             noValidate
           >
-            <div className="grid gap-2">
-              <Label htmlFor={emailInputId}>E-mail (não editável)</Label>
-              <Input
-                id={emailInputId}
-                value={resident?.email ?? ""}
-                readOnly
-                aria-readonly="true"
-                tabIndex={-1}
-                className="bg-muted/50 text-muted-foreground"
-              />
-              <p className="text-sm text-muted-foreground">
-                O e-mail é a identidade de login do morador.
-              </p>
-            </div>
-
             <FormField
               control={form.control}
               name="name"
@@ -174,6 +164,29 @@ function ResidentEditDialogContent({
                       {...field}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>E-mail</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      disabled={isSubmitting}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Alterar o e-mail atualiza também a identidade de login no
+                    Supabase Auth.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

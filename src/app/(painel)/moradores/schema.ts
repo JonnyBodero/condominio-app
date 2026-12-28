@@ -20,6 +20,30 @@ export const RESIDENT_LINK_TYPES = [
   "RESPONSAVEL",
 ] as const;
 
+export const RESIDENT_CREATE_MODES = ["INVITE", "PASSWORD"] as const;
+export type ResidentCreateMode = (typeof RESIDENT_CREATE_MODES)[number];
+
+const residentPasswordField = z
+  .string()
+  .max(72, "A senha deve ter no máximo 72 caracteres.");
+
+function addPasswordValidationIssue(
+  data: { mode: ResidentCreateMode; password?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.mode !== "PASSWORD") {
+    return;
+  }
+
+  if (!data.password || data.password.length < 8) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["password"],
+      message: "Informe uma senha com pelo menos 8 caracteres.",
+    });
+  }
+}
+
 const dateStringSchema = z
   .string()
   .min(1, "Dados desatualizados. Recarregue a página.")
@@ -105,11 +129,15 @@ export const residentCreateFormSchema = z
     name: residentNameField,
     email: residentEmailField,
     phone: residentPhoneField,
+    mode: z.enum(RESIDENT_CREATE_MODES),
+    password: residentPasswordField.optional(),
     links: z
       .array(residentLinkSchema)
       .max(50, "Informe no máximo 50 vínculos."),
   })
   .superRefine((data, ctx) => {
+    addPasswordValidationIssue(data, ctx);
+
     const duplicateIndex = findDuplicateLinkIndex(data.links);
 
     if (duplicateIndex !== null) {
@@ -131,12 +159,16 @@ export const residentCreateSchema = z
     name: residentNameField,
     email: residentEmailField,
     phone: residentPhoneField.optional(),
+    mode: z.enum(RESIDENT_CREATE_MODES).default("INVITE"),
+    password: residentPasswordField.optional(),
     links: z
       .array(residentLinkSchema)
       .max(50, "Informe no máximo 50 vínculos.")
       .optional(),
   })
   .superRefine((data, ctx) => {
+    addPasswordValidationIssue(data, ctx);
+
     const duplicateIndex = findDuplicateLinkIndex(data.links);
 
     if (duplicateIndex !== null) {
@@ -153,6 +185,7 @@ export type ResidentCreateInput = z.infer<typeof residentCreateSchema>;
 
 export const residentEditFormSchema = z.object({
   name: residentNameField,
+  email: residentEmailField,
   phone: residentPhoneField,
 });
 
@@ -202,7 +235,9 @@ export type ResidentActionErrorCode =
   | "NOT_FOUND"
   | "DUPLICATE"
   | "INVALID_STATUS"
-  | "INVITE_FAILED";
+  | "INVITE_FAILED"
+  | "CREATE_FAILED"
+  | "BLOCKED";
 
 export type ResidentActionResult<T = undefined> =
   | { success: true; message: string; data?: T }

@@ -1,9 +1,10 @@
 import "server-only";
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { connection } from "next/server";
 
 import { getDb } from "@/db";
 import { notices } from "@/db/schema";
-import { requireAdmin, requireAuth } from "@/lib/session";
+import { requireAuth, requireStaffOrAdmin } from "@/lib/session";
 
 export type RecentNotice = {
   id: string;
@@ -23,13 +24,15 @@ function getValidPublishedNoticeCondition(now: Date) {
 
 /** Quantidade de avisos publicados e vigentes no momento da consulta. */
 export async function getValidPublishedNoticesCount(): Promise<number> {
-  await requireAdmin();
+  await requireStaffOrAdmin();
+  await connection();
   const database = getDb();
+  const now = new Date();
 
   const [row] = await database
     .select({ total: count() })
     .from(notices)
-    .where(getValidPublishedNoticeCondition(new Date()));
+    .where(getValidPublishedNoticeCondition(now));
 
   return Number(row?.total ?? 0);
 }
@@ -40,7 +43,9 @@ export async function getValidPublishedNoticesCount(): Promise<number> {
  */
 export async function getRecentValidNotices(): Promise<RecentNotice[]> {
   await requireAuth();
+  await connection();
   const database = getDb();
+  const now = new Date();
 
   return database
     .select({
@@ -51,7 +56,7 @@ export async function getRecentValidNotices(): Promise<RecentNotice[]> {
       createdAt: notices.createdAt,
     })
     .from(notices)
-    .where(getValidPublishedNoticeCondition(new Date()))
+    .where(getValidPublishedNoticeCondition(now))
     .orderBy(
       sql`${notices.publishedAt} desc nulls last`,
       desc(notices.createdAt),

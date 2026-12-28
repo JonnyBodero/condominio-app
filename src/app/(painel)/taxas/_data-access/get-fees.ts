@@ -10,11 +10,16 @@ import {
   or,
   type SQL,
 } from "drizzle-orm";
+import { connection } from "next/server";
 
 import { getDb } from "@/db";
 import { fees, profiles, residentUnits, units } from "@/db/schema";
 import { getTodayDateInSaoPaulo } from "@/lib/date";
-import { requireAdmin, requireAuth, requireResident } from "@/lib/session";
+import {
+  requireAdmin,
+  requireAdminOrResident,
+  requireResident,
+} from "@/lib/session";
 
 import {
   compareFeeUnitLabels,
@@ -259,8 +264,9 @@ export async function getAdminFees(
   filters: AdminFeeFilters,
 ): Promise<AdminFeesResult> {
   await requireAdmin();
+  await connection();
   const database = getDb();
-  const today = getTodayDateInSaoPaulo();
+  const today = getTodayDateInSaoPaulo(new Date());
   const conditions: SQL[] = [];
   const statusCondition = statusFilterCondition(filters.status, today);
 
@@ -313,6 +319,7 @@ export async function getResidentFees(
   filters: ResidentFeeFilters,
 ): Promise<ResidentFeesResult> {
   const user = await requireResident();
+  await connection();
   const linkedUnitIds = await findResidentLinkedUnitIds(user.id);
 
   if (linkedUnitIds.length === 0) {
@@ -323,7 +330,7 @@ export async function getResidentFees(
   }
 
   const database = getDb();
-  const today = getTodayDateInSaoPaulo();
+  const today = getTodayDateInSaoPaulo(new Date());
   const conditions: SQL[] = [inArray(fees.unitId, linkedUnitIds)];
   const statusCondition = statusFilterCondition(filters.status, today);
 
@@ -363,9 +370,10 @@ export async function getResidentFees(
  * caso contrário retorna `null` sem revelar a existência do registro.
  */
 export async function getFeeDetail(id: string): Promise<FeeDetail | null> {
-  const user = await requireAuth();
+  const user = await requireAdminOrResident();
+  await connection();
   const database = getDb();
-  const today = getTodayDateInSaoPaulo();
+  const today = getTodayDateInSaoPaulo(new Date());
 
   const [row] = await database
     .select({

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import {
@@ -31,6 +32,7 @@ async function ResidentsPageLoader({
 }: {
   searchParams: Promise<ResidentsSearchParams>;
 }) {
+  await connection();
   const params = await searchParams;
   const filters = parseResidentFilters(params);
   const [residents, units] = await Promise.all([

@@ -7,6 +7,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   Megaphone,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
@@ -25,9 +26,16 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/painel", label: "Painel", icon: LayoutDashboard },
   { href: "/unidades", label: "Unidades", icon: Building2 },
   { href: "/moradores", label: "Moradores", icon: Users },
+  { href: "/usuarios", label: "Usuários", icon: UserCog },
   { href: "/avisos", label: "Avisos", icon: Megaphone },
   { href: "/ocorrencias", label: "Ocorrências", icon: ClipboardList },
   { href: "/taxas", label: "Taxas", icon: Wallet },
+];
+
+const STAFF_NAV_ITEMS: NavItem[] = [
+  { href: "/painel", label: "Painel", icon: LayoutDashboard },
+  { href: "/avisos", label: "Avisos", icon: Megaphone },
+  { href: "/ocorrencias", label: "Ocorrências", icon: ClipboardList },
 ];
 
 const RESIDENT_NAV_ITEMS: NavItem[] = [
@@ -52,7 +60,12 @@ type MainNavProps = {
 /** Navegação principal filtrada pelo papel do usuário autenticado. */
 export function MainNav({ role }: MainNavProps) {
   const pathname = usePathname();
-  const items = role === "ADMIN" ? ADMIN_NAV_ITEMS : RESIDENT_NAV_ITEMS;
+  const items =
+    role === "ADMIN"
+      ? ADMIN_NAV_ITEMS
+      : role === "FUNCIONARIO"
+        ? STAFF_NAV_ITEMS
+        : RESIDENT_NAV_ITEMS;
 
   return (
     <nav

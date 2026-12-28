@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { notices } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -28,7 +28,7 @@ type UpdateOutcome =
 export async function updateNoticeAction(
   input: NoticeUpdateInput,
 ): Promise<NoticeActionResult<{ updatedAt: string }>> {
-  await requireAdminFresh();
+  await requireStaffOrAdminFresh();
 
   const validation = noticeUpdateSchema.safeParse(input);
 

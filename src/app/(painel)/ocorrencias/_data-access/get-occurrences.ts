@@ -10,7 +10,7 @@ import {
   residentUnits,
   units,
 } from "@/db/schema";
-import { requireAdmin, requireAuth, requireResident } from "@/lib/session";
+import { requireAuth, requireResident, requireStaffOrAdmin } from "@/lib/session";
 
 import type {
   AdminOccurrenceFilters,
@@ -123,7 +123,7 @@ export async function getResidentOccurrenceUnitOptions(): Promise<ResidentOccurr
 export async function getAdminOccurrenceUnitOptions(): Promise<
   OccurrenceUnitOption[]
 > {
-  await requireAdmin();
+  await requireStaffOrAdmin();
   const database = getDb();
   const rows = await database
     .select({
@@ -171,7 +171,7 @@ export async function getOccurrencesForResident(
 export async function getOccurrencesForAdmin(
   filters: AdminOccurrenceFilters,
 ): Promise<OccurrenceListItem[]> {
-  await requireAdmin();
+  await requireStaffOrAdmin();
   const database = getDb();
   const conditions: SQL[] = [];
 

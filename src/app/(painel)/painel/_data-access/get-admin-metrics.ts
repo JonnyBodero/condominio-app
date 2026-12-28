@@ -3,7 +3,7 @@ import { and, count, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { occurrences, profiles, units } from "@/db/schema";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin, requireStaffOrAdmin } from "@/lib/session";
 
 /** Quantidade de unidades com status ATIVA. */
 export async function getActiveUnitsCount(): Promise<number> {
@@ -33,7 +33,7 @@ export async function getActiveResidentsCount(): Promise<number> {
 
 /** Quantidade de ocorrências com status ABERTA ou EM_ANDAMENTO. */
 export async function getOpenOccurrencesCount(): Promise<number> {
-  await requireAdmin();
+  await requireStaffOrAdmin();
   const database = getDb();
 
   const [row] = await database

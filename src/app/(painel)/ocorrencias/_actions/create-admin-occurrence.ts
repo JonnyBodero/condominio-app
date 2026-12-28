@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { occurrenceHistory, occurrences, units } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -17,7 +17,7 @@ import { revalidateOccurrencePaths } from "./shared";
 export async function createAdminOccurrenceAction(
   input: OccurrenceAdminCreateInput,
 ): Promise<OccurrenceActionResult<{ id: string }>> {
-  const user = await requireAdminFresh();
+  const user = await requireStaffOrAdminFresh();
 
   const validation = occurrenceAdminCreateSchema.safeParse(input);
 

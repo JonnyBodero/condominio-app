@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { requireAuth } from "@/lib/session";
+import { requireAdminOrResident } from "@/lib/session";
 
 import { getFeeDetail } from "../_data-access/get-fees";
 import { FeeDetailContent } from "../_components/fee-detail-content";
@@ -29,7 +29,7 @@ async function FeeDetailPageLoader({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireAuth();
+  const user = await requireAdminOrResident();
   const { id } = await params;
 
   if (!isUuid(id)) {

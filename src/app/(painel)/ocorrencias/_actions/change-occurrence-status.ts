@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { occurrenceHistory, occurrences } from "@/db/schema";
 import type { OccurrenceStatus } from "@/db/schema";
 import { OCCURRENCE_STATUS_LABELS } from "@/lib/labels";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -30,7 +30,7 @@ type ChangeOutcome =
 export async function changeOccurrenceStatusAction(
   input: OccurrenceStatusChangeInput,
 ): Promise<OccurrenceActionResult<{ updatedAt: string }>> {
-  const user = await requireAdminFresh();
+  const user = await requireStaffOrAdminFresh();
 
   const validation = occurrenceStatusChangeSchema.safeParse(input);
 

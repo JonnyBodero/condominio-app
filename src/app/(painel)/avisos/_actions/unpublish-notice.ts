@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { notices } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -23,7 +23,7 @@ type UnpublishOutcome =
 export async function unpublishNoticeAction(
   input: NoticeStatusActionInput,
 ): Promise<NoticeActionResult<{ updatedAt: string }>> {
-  await requireAdminFresh();
+  await requireStaffOrAdminFresh();
 
   const validation = noticeStatusActionSchema.safeParse(input);
 

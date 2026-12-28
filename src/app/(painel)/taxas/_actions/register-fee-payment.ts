@@ -66,7 +66,7 @@ export async function registerFeePaymentAction(
     };
   }
 
-  const today = getTodayDateInSaoPaulo();
+  const today = getTodayDateInSaoPaulo(new Date());
 
   if (paidAt.getTime() > today.getTime()) {
     return {

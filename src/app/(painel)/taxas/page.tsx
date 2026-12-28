@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { requireAuth } from "@/lib/session";
+import { requireAdminOrResident } from "@/lib/session";
 
 import {
   getAdminFeeCompetenceOptions,
@@ -36,7 +36,7 @@ async function FeesPageLoader({
 }: {
   searchParams: Promise<FeesSearchParams>;
 }) {
-  const user = await requireAuth();
+  const user = await requireAdminOrResident();
   const params = await searchParams;
 
   if (user.role === "ADMIN") {

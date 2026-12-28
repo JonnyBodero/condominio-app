@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import type { UserRole } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
+import { isStaffRole } from "@/lib/roles";
 
 import type { NoticeDetail } from "../schema";
 import { NoticeStatusBadges } from "./notice-ui";
@@ -32,7 +33,7 @@ export function NoticeDetailView({ notice, role }: NoticeDetailViewProps) {
               <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-3xl">
                 {notice.title}
               </h1>
-              {role === "ADMIN" ? (
+              {isStaffRole(role) ? (
                 <NoticeStatusBadges
                   status={notice.status}
                   situation={notice.situation}

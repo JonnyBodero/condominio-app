@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { occurrences } from "@/db/schema";
-import { requireAdminFresh } from "@/lib/session";
+import { requireStaffOrAdminFresh } from "@/lib/session";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -26,7 +26,7 @@ type UpdateOutcome =
 export async function updateOccurrencePriorityAction(
   input: OccurrencePriorityUpdateInput,
 ): Promise<OccurrenceActionResult<{ updatedAt: string }>> {
-  await requireAdminFresh();
+  await requireStaffOrAdminFresh();
 
   const validation = occurrencePriorityUpdateSchema.safeParse(input);
 

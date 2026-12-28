@@ -13,7 +13,11 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const userRoleEnum = pgEnum("user_role", ["ADMIN", "MORADOR"]);
+export const userRoleEnum = pgEnum("user_role", [
+  "ADMIN",
+  "MORADOR",
+  "FUNCIONARIO",
+]);
 
 export const userStatusEnum = pgEnum("user_status", [
   "CONVITE_PENDENTE",

@@ -2,6 +2,7 @@ import { ROLE_LABELS } from "@/lib/labels";
 import { requireAuth } from "@/lib/session";
 
 import { AdminDashboard } from "./admin-dashboard";
+import { FuncionarioDashboard } from "./staff-dashboard";
 import { MoradorDashboard } from "./morador-dashboard";
 
 /**
@@ -30,11 +31,19 @@ export async function DashboardContent() {
         <p className="text-sm text-muted-foreground">
           {user.role === "ADMIN"
             ? "Aqui está o resumo do condomínio e os atalhos para a gestão."
-            : "Acompanhe suas unidades, taxas, ocorrências e avisos do condomínio."}
+            : user.role === "FUNCIONARIO"
+              ? "Acompanhe a operação diária de avisos e ocorrências do condomínio."
+              : "Acompanhe suas unidades, taxas, ocorrências e avisos do condomínio."}
         </p>
       </section>
 
-      {user.role === "ADMIN" ? <AdminDashboard /> : <MoradorDashboard />}
+      {user.role === "ADMIN" ? (
+        <AdminDashboard />
+      ) : user.role === "FUNCIONARIO" ? (
+        <FuncionarioDashboard />
+      ) : (
+        <MoradorDashboard />
+      )}
     </div>
   );
 }

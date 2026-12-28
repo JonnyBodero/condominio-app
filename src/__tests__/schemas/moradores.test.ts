@@ -75,7 +75,11 @@ describe("validações de telefone e vínculos", () => {
     "5511999998888",
   ])("aceita o telefone %s", (phone) => {
     expect(
-      residentEditFormSchema.safeParse({ name: "Ana Silva", phone }).success,
+      residentEditFormSchema.safeParse({
+        name: "Ana Silva",
+        email: "ana@example.com",
+        phone,
+      }).success,
     ).toBe(true);
   });
 
@@ -89,6 +93,7 @@ describe("validações de telefone e vínculos", () => {
   ])("rejeita o telefone %s", (phone) => {
     const result = residentEditFormSchema.safeParse({
       name: "Ana Silva",
+      email: "ana@example.com",
       phone,
     });
     expectInvalid(result);
@@ -123,6 +128,7 @@ describe("residentCreateFormSchema / residentCreateSchema", () => {
     name: "  Ana Silva  ",
     email: "  ana@example.com  ",
     phone: "(11) 99999-8888",
+    mode: "INVITE" as const,
     links: [{ unitId: UUID, linkType: "PROPRIETARIO" as const }],
   };
 
@@ -131,8 +137,31 @@ describe("residentCreateFormSchema / residentCreateSchema", () => {
       name: "Ana Silva",
       email: "ana@example.com",
       phone: "(11) 99999-8888",
+      mode: "INVITE",
       links: [{ unitId: UUID, linkType: "PROPRIETARIO" }],
     });
+  });
+
+  it("exige senha mínima no modo de criação ativa com senha", () => {
+    const missingPassword = residentCreateFormSchema.safeParse({
+      ...validForm,
+      mode: "PASSWORD",
+    });
+    expectInvalid(missingPassword);
+    if (!missingPassword.success) {
+      expect(missingPassword.error.issues[0]?.path).toEqual(["password"]);
+      expect(missingPassword.error.issues[0]?.message).toBe(
+        "Informe uma senha com pelo menos 8 caracteres.",
+      );
+    }
+
+    expect(
+      residentCreateFormSchema.safeParse({
+        ...validForm,
+        mode: "PASSWORD",
+        password: "secret123",
+      }).success,
+    ).toBe(true);
   });
 
   it("aceita vínculos com tipos diferentes para a mesma unidade", () => {
@@ -264,21 +293,27 @@ describe("schemas de edição, vínculo e status do morador", () => {
     expect(
       residentEditFormSchema.safeParse({
         name: "  Ana Silva  ",
+        email: "  ana@example.com  ",
         phone: "",
       }),
     ).toEqual({
       success: true,
-      data: { name: "Ana Silva", phone: "" },
+      data: { name: "Ana Silva", email: "ana@example.com", phone: "" },
     });
 
     expectInvalid(
-      residentEditFormSchema.safeParse({ name: "A", phone: "" }),
+      residentEditFormSchema.safeParse({
+        name: "A",
+        email: "ana@example.com",
+        phone: "",
+      }),
     );
 
     expect(
       residentUpdateSchema.safeParse({
         id: UUID,
         name: "Ana Silva",
+        email: "ana@example.com",
         phone: "",
         expectedUpdatedAt,
       }).success,
@@ -288,6 +323,7 @@ describe("schemas de edição, vínculo e status do morador", () => {
       residentUpdateSchema.safeParse({
         id: "x",
         name: "Ana Silva",
+        email: "ana@example.com",
         phone: "",
         expectedUpdatedAt,
       }).success,
@@ -297,6 +333,7 @@ describe("schemas de edição, vínculo e status do morador", () => {
       residentUpdateSchema.safeParse({
         id: UUID,
         name: "Ana Silva",
+        email: "ana@example.com",
         phone: "",
         expectedUpdatedAt: "invalida",
       }).success,

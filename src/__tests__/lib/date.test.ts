@@ -8,7 +8,7 @@ describe("getTodayDateInSaoPaulo", () => {
   it("retorna a data de hoje em São Paulo como meia-noite UTC", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-12-28T13:30:00.000Z"));
 
-    expect(getTodayDateInSaoPaulo().toISOString()).toBe(
+    expect(getTodayDateInSaoPaulo(new Date()).toISOString()).toBe(
       "2026-12-28T00:00:00.000Z",
     );
   });
@@ -17,7 +17,7 @@ describe("getTodayDateInSaoPaulo", () => {
     // 02:30 UTC ainda é 23:30 do dia anterior em São Paulo.
     jest.useFakeTimers().setSystemTime(new Date("2026-12-28T02:30:00.000Z"));
 
-    expect(getTodayDateInSaoPaulo().toISOString()).toBe(
+    expect(getTodayDateInSaoPaulo(new Date()).toISOString()).toBe(
       "2026-12-27T00:00:00.000Z",
     );
   });

@@ -44,33 +44,33 @@ async function OccurrencesPageLoader({
   const user = await requireAuth();
   const params = await searchParams;
 
-  if (user.role === "ADMIN") {
-    const filters = parseAdminOccurrenceFilters(params);
-    const [occurrences, units] = await Promise.all([
-      getOccurrencesForAdmin(filters),
-      getAdminOccurrenceUnitOptions(),
+  if (user.role === "MORADOR") {
+    const filters = parseResidentOccurrenceFilters(params);
+    const [occurrences, unitOptions] = await Promise.all([
+      getOccurrencesForResident(filters),
+      getResidentOccurrenceUnitOptions(),
     ]);
 
     return (
-      <AdminOccurrencesContent
+      <ResidentOccurrencesContent
         occurrences={occurrences}
         filters={filters}
-        units={units}
+        unitOptions={unitOptions}
       />
     );
   }
 
-  const filters = parseResidentOccurrenceFilters(params);
-  const [occurrences, unitOptions] = await Promise.all([
-    getOccurrencesForResident(filters),
-    getResidentOccurrenceUnitOptions(),
+  const filters = parseAdminOccurrenceFilters(params);
+  const [occurrences, units] = await Promise.all([
+    getOccurrencesForAdmin(filters),
+    getAdminOccurrenceUnitOptions(),
   ]);
 
   return (
-    <ResidentOccurrencesContent
+    <AdminOccurrencesContent
       occurrences={occurrences}
       filters={filters}
-      unitOptions={unitOptions}
+      units={units}
     />
   );
 }
