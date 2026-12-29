@@ -85,7 +85,7 @@ npm run build
 npm start
 ```
 
-Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, hash de senha, criação/validação/revogação de sessões, helpers de data/formatação/labels/erros Zod, regras de negócio dos schemas, `signInAction`, ações de gestão de moradores/usuários e o formulário de login.
+Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, hash de senha, criação/validação/revogação de sessões, helpers de data/formatação/labels/erros Zod, regras de negócio dos schemas, `signInAction`, ações de gestão de moradores/usuários, o formulário de login e a alternância de tema claro/escuro (incluindo persistência e preferência do sistema).
 
 ## Estrutura
 
@@ -93,7 +93,8 @@ Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, hash de senh
 - `src/app/(painel)/` — módulos `painel`, `unidades`, `moradores`, `usuarios`, `avisos`, `ocorrencias` e `taxas`, cada um com `page.tsx`, `_components/`, `_actions/` e `_data-access/`
 - `src/lib/` — sessão/autorização (`session.ts`), hash de senha (`password.ts`), formatação, datas, labels, validação de erros e env
 - `src/db/` — schema Drizzle, conexão preguiçosa e seed do ADMIN
-- `src/components/` — componentes compartilhados (UI Shadcn e diálogos)
+- `src/components/` — componentes compartilhados (UI Shadcn, diálogos e alternador de tema claro/escuro)
+- `src/lib/theme.ts` — script de aplicação inicial do tema (evita flash) e chave de persistência
 - `src/proxy.ts` — proteção de rotas pela presença do cookie de sessão
 
 ## Banco de dados

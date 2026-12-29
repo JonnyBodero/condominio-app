@@ -6,6 +6,7 @@ import { Building2, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -94,7 +95,10 @@ export function LoginContent({ motivo, next }: LoginContentProps) {
   const isSubmitting = form.formState.isSubmitting || isPending;
 
   return (
-    <Card className="w-full max-w-md">
+    <Card className="relative w-full max-w-md">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
       <CardHeader className="text-center">
         <div
           className="mx-auto mb-2 flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground"

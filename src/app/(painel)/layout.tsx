@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { requireAuth } from "@/lib/session";
 
 import { MainNav } from "./_components/main-nav";
@@ -30,9 +31,12 @@ export default function PainelLayout({ children }: { children: ReactNode }) {
               </span>
             </Link>
 
-            <Suspense fallback={<UserMenuSkeleton />}>
-              <UserMenuSlot />
-            </Suspense>
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <ThemeToggle />
+              <Suspense fallback={<UserMenuSkeleton />}>
+                <UserMenuSlot />
+              </Suspense>
+            </div>
           </div>
 
           <div className="border-t">
