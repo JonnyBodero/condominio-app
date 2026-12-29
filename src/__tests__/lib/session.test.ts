@@ -35,6 +35,10 @@ jest.mock("next/headers", () => ({
   cookies: jest.fn(),
 }));
 
+jest.mock("next/server", () => ({
+  connection: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("@/db", () => ({
   getDb: jest.fn(),
 }));
@@ -282,11 +286,11 @@ describe("getSessionState / getCurrentUser", () => {
     await expect(getCurrentUser()).resolves.toBeNull();
   });
 
-  it("getCurrentUserFresh lê o perfil ativo sem depender de cache", async () => {
-    mockActiveSession(residentProfile);
+  it("getCurrentUserFresh valida a sessão diretamente no banco", async () => {
+    const state = mockActiveSession(residentProfile);
 
     await expect(getCurrentUserFresh()).resolves.toEqual(residentProfile);
-    expect(mockedCacheLife).not.toHaveBeenCalled();
+    expect(state.db.select).toHaveBeenCalledTimes(1);
   });
 
   it("getCurrentUserFresh retorna null para sessão sem cookie", async () => {

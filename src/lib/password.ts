@@ -23,12 +23,25 @@ function deriveKey(
   });
 }
 
+function generateSalt(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // Forma assíncrona: evita `randomBytes` síncrono em work units de prerender.
+    randomBytes(SALT_BYTES, (error, buffer) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(buffer.toString("hex"));
+    });
+  });
+}
+
 /**
  * Gera um hash de senha com scrypt no formato:
  * `scrypt$N$r$p$saltHex$derivedHex`.
  */
 export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(SALT_BYTES).toString("hex");
+  const salt = await generateSalt();
   const derived = await deriveKey(password, salt, KEY_LENGTH, COST);
 
   return `${FORMAT}$${COST.N}$${COST.r}$${COST.p}$${salt}$${derived.toString("hex")}`;

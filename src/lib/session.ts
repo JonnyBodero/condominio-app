@@ -1,14 +1,15 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { cacheLife } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import { getDb } from "@/db";
 import { profiles, sessions, type UserRole } from "@/db/schema";
 import { isStaffRole } from "@/lib/roles";
-import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/session-cookie";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 
 export type SessionUser = {
   id: string;
@@ -27,32 +28,6 @@ const SIGN_OUT_PATH = "/auth/sign-out";
 /** Hash do token de sessão armazenado no banco (o token em claro nunca é salvo). */
 export function hashSessionToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-function getSessionCookieOptions(expiresAt: Date) {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: expiresAt,
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  };
-}
-
-/** Cria uma sessão no Postgres e grava o cookie HttpOnly no cliente. */
-export async function createUserSession(userId: string): Promise<void> {
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
-  const database = getDb();
-
-  await database.insert(sessions).values({
-    tokenHash: hashSessionToken(token),
-    userId,
-    expiresAt,
-  });
-
-  (await cookies()).set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(expiresAt));
 }
 
 /** Remove a sessão atual do banco e limpa o cookie do navegador. */
@@ -152,12 +127,31 @@ export async function resolveProfileForSignIn(
   };
 }
 
+/**
+ * Lê somente o cookie da sessão em cache privado (`use cache: private`), sem
+ * tocar no banco nem em valores instáveis durante o prerender.
+ */
+async function getSessionCookieToken(): Promise<string | undefined> {
+  "use cache: private";
+  cacheLife({ stale: 30 });
+
+  return (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+}
+
+/**
+ * Valida a sessão contra o Postgres em tempo de requisição. `connection()`
+ * é obrigatório antes do acesso ao banco e à data atual: sem ele, o driver
+ * Postgres (nonce SCRAM via `crypto.randomBytes`) e `new Date()` são avaliados
+ * em um work unit de prerender e disparam o erro de Blocking Route.
+ */
 async function loadSessionState(): Promise<SessionState> {
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  const token = await getSessionCookieToken();
 
   if (!token) {
     return { status: "unauthenticated" };
   }
+
+  await connection();
 
   const database = getDb();
   const [row] = await database
@@ -208,15 +202,12 @@ function getSignOutRedirect(state: SessionState): string {
 }
 
 /**
- * Lê a sessão e o perfil ativo usando cache privado (`use cache: private`),
- * permitindo ler cookies sem cache compartilhado no servidor. Use em Server
- * Components dentro de um limite `<Suspense>`. Para Server Actions/Route
- * Handlers, prefira as variantes `*Fresh`.
+ * Lê a sessão e o perfil ativo. O cookie é lido em cache privado e a
+ * validação no banco acontece a cada requisição, garantindo revogação imediata.
+ * Use em Server Components dentro de um limite `<Suspense>`. Para Server
+ * Actions/Route Handlers, prefira as variantes `*Fresh`.
  */
 export async function getSessionState(): Promise<SessionState> {
-  "use cache: private";
-  cacheLife({ stale: 30 });
-
   return loadSessionState();
 }
 

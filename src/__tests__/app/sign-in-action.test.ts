@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { signInAction } from "@/app/(auth)/login/_actions/sign-in";
 import { getDb } from "@/db";
 import { verifyPassword } from "@/lib/password";
-import { createUserSession } from "@/lib/session";
+import { createUserSession } from "@/lib/session-create";
 
 jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
@@ -17,7 +17,7 @@ jest.mock("@/lib/password", () => ({
   verifyPassword: jest.fn(),
 }));
 
-jest.mock("@/lib/session", () => ({
+jest.mock("@/lib/session-create", () => ({
   createUserSession: jest.fn(),
 }));
 
@@ -47,7 +47,10 @@ function mockProfile(
   } | null = ACTIVE_PROFILE,
 ) {
   const limit = jest.fn().mockResolvedValue(row ? [row] : []);
-  const where = jest.fn((..._args: unknown[]) => ({ limit }));
+  const where = jest.fn((...args: unknown[]) => {
+    void args;
+    return { limit };
+  });
   const select = jest.fn(() => ({ from: jest.fn(() => ({ where })) }));
 
   mockedGetDb.mockReturnValue({

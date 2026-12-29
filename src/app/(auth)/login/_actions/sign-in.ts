@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { verifyPassword } from "@/lib/password";
-import { createUserSession } from "@/lib/session";
+import { createUserSession } from "@/lib/session-create";
 import { signInSchema, type SignInInput } from "../schema";
 
 const signInActionSchema = signInSchema.extend({

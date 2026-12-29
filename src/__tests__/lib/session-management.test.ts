@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 
 import { getDb } from "@/db";
 import {
-  createUserSession,
   deleteSessionsByUserId,
   getSessionState,
   hashSessionToken,
   invalidateCurrentSession,
 } from "@/lib/session";
+import { createUserSession } from "@/lib/session-create";
 import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -24,6 +24,10 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("next/headers", () => ({
   cookies: jest.fn(),
+}));
+
+jest.mock("next/server", () => ({
+  connection: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock("@/db", () => ({
@@ -78,7 +82,10 @@ function createDbMock(selectResult: Record<string, unknown>[] = []) {
   const insertValues = jest.fn().mockResolvedValue(undefined);
   const deleteWhere = jest.fn().mockResolvedValue(undefined);
   const limit = jest.fn().mockResolvedValue(selectResult);
-  const where = jest.fn((..._args: unknown[]) => ({ limit }));
+  const where = jest.fn((...args: unknown[]) => {
+    void args;
+    return { limit };
+  });
   const chain: Record<string, unknown> = {
     where,
     limit,
