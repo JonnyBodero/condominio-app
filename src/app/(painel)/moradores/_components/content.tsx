@@ -8,7 +8,6 @@ import {
   Pencil,
   Phone,
   Search,
-  Send,
   Trash2,
   UserCheck,
   UserPlus,
@@ -40,7 +39,6 @@ import {
 import { deleteResidentAction } from "../_actions/delete-resident";
 import { inactivateResidentAction } from "../_actions/inactivate-resident";
 import { reactivateResidentAction } from "../_actions/reactivate-resident";
-import { resendInviteAction } from "../_actions/resend-invite";
 import type {
   ResidentFilters,
   ResidentListItem,
@@ -134,33 +132,6 @@ export function ResidentsContent({
 
     startNavigationTransition(() => {
       router.replace(pathname, { scroll: false });
-    });
-  }
-
-  function handleResendInvite(resident: ResidentListItem) {
-    startActionTransition(async () => {
-      try {
-        const result = await resendInviteAction({ id: resident.id });
-
-        if (!result.success) {
-          toast.error(result.message);
-
-          if (
-            result.code === "NOT_FOUND" ||
-            result.code === "INVALID_STATUS"
-          ) {
-            router.refresh();
-          }
-
-          return;
-        }
-
-        toast.success(result.message);
-      } catch {
-        toast.error(
-          "Não foi possível reenviar o convite. Verifique sua conexão e tente novamente.",
-        );
-      }
     });
   }
 
@@ -409,7 +380,7 @@ export function ResidentsContent({
               <p className="max-w-md text-sm text-muted-foreground">
                 {hasActiveFilters
                   ? "Ajuste a busca ou os filtros para encontrar o morador desejado."
-                  : "Cadastre o primeiro morador para enviar o convite de acesso e vincular unidades."}
+                  : "Cadastre o primeiro morador com uma senha inicial e vincule unidades."}
               </p>
               {hasActiveFilters ? (
                 <Button
@@ -527,18 +498,6 @@ export function ResidentsContent({
                       <Link2 aria-hidden="true" />
                       Vínculos
                     </Button>
-                    {resident.status === "CONVITE_PENDENTE" ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleResendInvite(resident)}
-                        disabled={isActionPending}
-                      >
-                        <Send aria-hidden="true" />
-                        Reenviar convite
-                      </Button>
-                    ) : null}
                     {resident.status === "ATIVO" ? (
                       <Button
                         type="button"
@@ -638,7 +597,7 @@ export function ResidentsContent({
         title="Excluir morador"
         description={
           deletingResident
-            ? `Tem certeza que deseja excluir permanentemente ${deletingResident.name}? Vínculos, perfil e acesso no Supabase Auth serão removidos. A exclusão só é permitida para moradores sem histórico em ocorrências, comentários, histórico ou taxas.`
+            ? `Tem certeza que deseja excluir permanentemente ${deletingResident.name}? Vínculos, sessões e perfil serão removidos. A exclusão só é permitida para moradores sem histórico em ocorrências, comentários, histórico ou taxas.`
             : ""
         }
         confirmLabel="Excluir morador"

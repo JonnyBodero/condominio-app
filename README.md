@@ -11,30 +11,66 @@ Especificação completa: [`docs/prd/condominio.md`](docs/prd/condominio.md).
 - **Tailwind CSS 4** com loader `@tailwindcss/turbopack`
 - **Shadcn UI** + **Radix UI** para componentes acessíveis
 - **React Hook Form** + **Zod 4** para formulários e validação
-- **Drizzle ORM** + **Postgres** para persistência
-- **Supabase Auth** (`@supabase/ssr`) para autenticação; `src/proxy.ts` renova a sessão e protege rotas
+- **Drizzle ORM** + **Postgres local** para persistência e autenticação própria (`scrypt` + tabela `sessions`)
 - **ESLint 9** (flat config `eslint-config-next`) e **Jest 30** + **React Testing Library** para testes
+
+## Rodando 100% local
+
+1. **Suba o Postgres** com Docker Compose (porta padrão `5433`, configurável via `POSTGRES_PORT`):
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. **Configure o ambiente** (ajuste a porta se necessário):
+
+   ```bash
+   cp .env.example .env.local
+   # DATABASE_URL=postgresql://condominio:condominio@localhost:5433/condominio
+   ```
+
+3. **Aplique o schema** no Postgres local:
+
+   ```bash
+   npx drizzle-kit push
+   ```
+
+4. **Crie o ADMIN inicial** (idempotente; opcionalmente defina `ADMIN_SEED_EMAIL` e `ADMIN_SEED_PASSWORD` no ambiente):
+
+   ```bash
+   npm run db:seed
+   # padrão: admin@condominio.local / Admin@123456
+   ```
+
+   Em seguida, crie moradores/usuários em `/usuarios` ou `/moradores` informando uma senha inicial (acesso já `ATIVO`, sem envio de e-mail). O envio de convites por e-mail não está configurado no modo local.
+
+5. **Inicie a aplicação**:
+
+   ```bash
+   npm run dev
+   ```
+
+Acesse `http://localhost:3000` e entre com as credenciais do seed.
 
 ## Variáveis de ambiente
 
-Copie `.env.example` para `.env.local` e preencha os valores:
-
 | Variável | Descrição |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL do projeto Supabase (Project Settings > API). |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Chave anônima do Supabase, usada no cliente e no servidor. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Chave service role, **somente no servidor** (convites/Admin API). Nunca expor no cliente. |
-| `DATABASE_URL` | Connection string do Postgres (Project Settings > Database). Usada pelo Drizzle ORM e pelo Drizzle Kit. |
+| `DATABASE_URL` | Connection string do Postgres local. Usada pelo Drizzle ORM, Drizzle Kit e seed. |
+| `ADMIN_SEED_EMAIL` | E-mail do ADMIN criado por `npm run db:seed` (padrão: `admin@condominio.local`). |
+| `ADMIN_SEED_PASSWORD` | Senha inicial do ADMIN criado pelo seed (padrão: `Admin@123456`, mínimo de 8 caracteres). |
 
 Os arquivos `.env*` estão no `.gitignore`; nunca versione segredos.
-
-> **Convites de moradores:** o envio do convite por e-mail usa o `inviteUserByEmail` do Supabase Auth. Informe um e-mail real (domínio existente e que aceite receber mensagens) e mantenha o envio de e-mails configurado no Supabase Auth, respeitando os limites de envio do provedor; domínios fictícios, limites atingidos ou falhas de envio impedem a entrega do convite.
 
 ## Comandos
 
 ```bash
 # Desenvolvimento
 npm run dev
+
+# Banco
+npx drizzle-kit push   # aplica src/db/schema.ts
+npm run db:seed        # cria o ADMIN inicial se não existir
 
 # Verificações de qualidade
 npm run lint        # ESLint (flat config)
@@ -49,21 +85,21 @@ npm run build
 npm start
 ```
 
-Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, helpers de data/formatação/labels/erros Zod, regras de negócio dos schemas (taxas, ocorrências, avisos, moradores e unidades), `signInAction` e o formulário de login.
+Os testes ficam em `src/__tests__/` e cobrem sessão/autorização, hash de senha, criação/validação/revogação de sessões, helpers de data/formatação/labels/erros Zod, regras de negócio dos schemas, `signInAction`, ações de gestão de moradores/usuários e o formulário de login.
 
 ## Estrutura
 
 - `src/app/(auth)/login` — login e ações de autenticação (`sign-in`, `sign-out`)
 - `src/app/(painel)/` — módulos `painel`, `unidades`, `moradores`, `usuarios`, `avisos`, `ocorrencias` e `taxas`, cada um com `page.tsx`, `_components/`, `_actions/` e `_data-access/`
-- `src/lib/` — sessão/autorização (`session.ts`), Supabase server client, formatação, datas, labels, validação de erros e env
-- `src/db/` — schema Drizzle e conexão preguiçosa com o banco
+- `src/lib/` — sessão/autorização (`session.ts`), hash de senha (`password.ts`), formatação, datas, labels, validação de erros e env
+- `src/db/` — schema Drizzle, conexão preguiçosa e seed do ADMIN
 - `src/components/` — componentes compartilhados (UI Shadcn e diálogos)
-- `src/proxy.ts` — renovação de sessão e proteção de rotas
+- `src/proxy.ts` — proteção de rotas pela presença do cookie de sessão
 
 ## Banco de dados
 
-O schema fica em `src/db/schema.ts` e a configuração do Drizzle Kit em `drizzle.config.ts` (que exige `DATABASE_URL`). O projeto não possui migrações versionadas em `drizzle/`; o primeiro ADMIN deve ser provisionado fora do aplicativo, conforme o PRD.
+O schema fica em `src/db/schema.ts` (inclui `profiles.password_hash` e `sessions`, com `user_id` em cascata) e a configuração do Drizzle Kit em `drizzle.config.ts` (que exige `DATABASE_URL`). O projeto não possui migrações versionadas em `drizzle/`; a aplicação do schema é feita com `drizzle-kit push` e o primeiro ADMIN com `npm run db:seed`.
 
 ## Observação sobre versionamento
 
-Este diretório **não está em um repositório Git no momento**. O template de pull request em `.github/pull_request_template.md` já está preparado para ser usado quando o projeto for versionado.
+Este diretório está versionado em Git; o template de pull request em `.github/pull_request_template.md` está preparado para ser usado.

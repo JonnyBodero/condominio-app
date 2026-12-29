@@ -4,9 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { getDb } from "@/db";
-import { profiles } from "@/db/schema";
+import { profiles, sessions } from "@/db/schema";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -78,6 +77,8 @@ export async function inactivateResidentAction(
           .where(eq(profiles.id, id))
           .returning({ updatedAt: profiles.updatedAt });
 
+        await transaction.delete(sessions).where(eq(sessions.userId, id));
+
         return {
           kind: "ok",
           updatedAt: updated.updatedAt.toISOString(),
@@ -107,16 +108,6 @@ export async function inactivateResidentAction(
         message: "Apenas moradores ativos podem ser inativados.",
         code: "INVALID_STATUS",
       };
-    }
-
-    // Bloqueia o acesso no provedor de autenticação e revoga sessões.
-    try {
-      const supabaseAdmin = createAdminClient();
-      await supabaseAdmin.auth.admin.updateUserById(id, {
-        ban_duration: "876000h",
-      });
-    } catch {
-      // O status INATIVO no perfil já bloqueia o acesso na aplicação.
     }
 
     revalidateResidentPaths();

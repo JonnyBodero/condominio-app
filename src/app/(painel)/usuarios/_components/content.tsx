@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import {
   Mail,
-  Send,
   Trash2,
   UserCheck,
   UserCog,
@@ -24,7 +23,6 @@ import { RESIDENT_STATUS_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { deleteUserAction } from "../_actions/delete-user";
 import { inactivateUserAction } from "../_actions/inactivate-user";
 import { reactivateUserAction } from "../_actions/reactivate-user";
-import { resendUserInviteAction } from "../_actions/resend-invite";
 import type { UserListItem } from "../schema";
 import { UserCreateDialog } from "./user-create-dialog";
 import { UserRoleDialog } from "./user-role-dialog";
@@ -65,33 +63,6 @@ export function UsersContent({ users, currentUserId }: UsersContentProps) {
   const editingRoleUser = editingRoleUserId
     ? (users.find((user) => user.id === editingRoleUserId) ?? null)
     : null;
-
-  function handleResendInvite(user: UserListItem) {
-    startActionTransition(async () => {
-      try {
-        const result = await resendUserInviteAction({ id: user.id });
-
-        if (!result.success) {
-          toast.error(result.message);
-
-          if (
-            result.code === "NOT_FOUND" ||
-            result.code === "INVALID_STATUS"
-          ) {
-            router.refresh();
-          }
-
-          return;
-        }
-
-        toast.success(result.message);
-      } catch {
-        toast.error(
-          "Não foi possível reenviar o convite. Verifique sua conexão e tente novamente.",
-        );
-      }
-    });
-  }
 
   function handleReactivate(user: UserListItem) {
     startActionTransition(async () => {
@@ -302,18 +273,6 @@ export function UsersContent({ users, currentUserId }: UsersContentProps) {
                         <UserCog aria-hidden="true" />
                         Alterar papel
                       </Button>
-                      {user.status === "CONVITE_PENDENTE" ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleResendInvite(user)}
-                          disabled={isActionPending}
-                        >
-                          <Send aria-hidden="true" />
-                          Reenviar convite
-                        </Button>
-                      ) : null}
                       {user.status === "ATIVO" ? (
                         <Button
                           type="button"
@@ -413,7 +372,7 @@ export function UsersContent({ users, currentUserId }: UsersContentProps) {
         title="Excluir usuário"
         description={
           deletingUser
-            ? `Tem certeza que deseja excluir permanentemente ${deletingUser.name}? Vínculos, perfil e acesso no Supabase Auth serão removidos. A exclusão só é permitida para usuários sem histórico.`
+            ? `Tem certeza que deseja excluir permanentemente ${deletingUser.name}? Vínculos, sessões e perfil serão removidos. A exclusão só é permitida para usuários sem histórico.`
             : ""
         }
         confirmLabel="Excluir usuário"

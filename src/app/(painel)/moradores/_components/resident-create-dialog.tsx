@@ -55,12 +55,12 @@ const DEFAULT_VALUES: ResidentCreateFormInput = {
   name: "",
   email: "",
   phone: "",
-  mode: "INVITE",
+  mode: "PASSWORD",
   password: "",
   links: [],
 };
 
-/** Diálogo de cadastro de morador com convite e vínculos iniciais opcionais. */
+/** Diálogo de cadastro de morador com senha e vínculos iniciais opcionais. */
 export function ResidentCreateDialog(props: ResidentCreateDialogProps) {
   if (!props.open) {
     return null;
@@ -75,7 +75,7 @@ function ResidentCreateDialogContent({
 }: ResidentCreateDialogProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [createMode, setCreateMode] = useState<ResidentCreateMode>("INVITE");
+  const [createMode, setCreateMode] = useState<ResidentCreateMode>("PASSWORD");
   const [isPending, startTransition] = useTransition();
 
   const activeUnits = units.filter((unit) => unit.status === "ATIVA");
@@ -159,9 +159,8 @@ function ResidentCreateDialogContent({
         <DialogHeader>
           <DialogTitle>Novo morador</DialogTitle>
           <DialogDescription>
-            {createMode === "PASSWORD"
-              ? "Cadastre o morador com uma senha inicial. O acesso já será criado como Ativo, sem envio de e-mail."
-              : "Cadastre o morador e envie o convite de acesso. Ele ficará com o status Convite pendente até concluir o primeiro acesso."}
+            Cadastre o morador com uma senha inicial. O acesso já será criado
+            como Ativo, sem envio de e-mail.
           </DialogDescription>
         </DialogHeader>
 
@@ -207,9 +206,8 @@ function ResidentCreateDialogContent({
                       />
                     </FormControl>
                     <FormDescription>
-                      {createMode === "PASSWORD"
-                        ? "Será usado como identidade de login e poderá ser alterado na edição do morador."
-                        : "Será usado como identidade de login. Use um e-mail real que possa receber o convite."}
+                      Será usado como identidade de login e poderá ser alterado
+                      na edição do morador.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -258,18 +256,17 @@ function ResidentCreateDialogContent({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="INVITE">
-                          Enviar convite por e-mail
-                        </SelectItem>
                         <SelectItem value="PASSWORD">
                           Criar ativo com senha
+                        </SelectItem>
+                        <SelectItem value="INVITE" disabled>
+                          Enviar convite por e-mail (não configurado)
                         </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      {createMode === "PASSWORD"
-                        ? "Cria o acesso já ativo, sem disparar e-mail."
-                        : "Envia o convite pelo Supabase Auth e mantém o status Convite pendente."}
+                      Cria o acesso já ativo, sem disparar e-mail. O envio de
+                      convites não está configurado no modo local.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -457,7 +454,7 @@ function ResidentCreateDialogContent({
                 ) : null}
                 {createMode === "PASSWORD"
                   ? "Cadastrar com acesso ativo"
-                  : "Cadastrar e enviar convite"}
+                  : "Convite não configurado"}
               </Button>
             </DialogFooter>
           </form>

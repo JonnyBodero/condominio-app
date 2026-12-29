@@ -14,6 +14,9 @@ export type AuthEmailErrorKind =
 export const AUTH_INVITE_FAILED_MESSAGE =
   "Não foi possível enviar o convite. Tente novamente.";
 
+export const AUTH_INVITE_NOT_CONFIGURED_MESSAGE =
+  "Convite por e-mail não está configurado no modo local. Crie o acesso diretamente com uma senha inicial.";
+
 export const AUTH_EMAIL_INVALID_MESSAGE =
   "Não foi possível enviar o convite. Verifique se o e-mail é válido e se o domínio existe e aceita receber mensagens.";
 

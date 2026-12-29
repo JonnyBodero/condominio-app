@@ -1,10 +1,13 @@
 "use server";
 
+import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { resolveProfileForSignIn } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/db";
+import { profiles } from "@/db/schema";
+import { verifyPassword } from "@/lib/password";
+import { createUserSession } from "@/lib/session";
 import { signInSchema, type SignInInput } from "../schema";
 
 const signInActionSchema = signInSchema.extend({
@@ -72,58 +75,61 @@ export async function signInAction(
     };
   }
 
-  let supabase: Awaited<ReturnType<typeof createClient>>;
+  const email = validation.data.email.toLowerCase();
+
+  let profile: { id: string; passwordHash: string | null; status: string } | undefined;
 
   try {
-    supabase = await createClient();
-  } catch {
-    return {
-      success: false,
-      message: "Não foi possível entrar. Tente novamente.",
-    };
-  }
-
-  try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: validation.data.email.toLowerCase(),
-      password: validation.data.password,
-    });
-
-    if (error || !data.user) {
-      return {
-        success: false,
-        message: "E-mail ou senha inválidos.",
-      };
-    }
-
-    let hasActiveProfile = false;
-
-    try {
-      const profile = await resolveProfileForSignIn(data.user.id);
-      hasActiveProfile = profile !== null;
-    } catch {
-      await supabase.auth.signOut().catch(() => undefined);
-
-      return {
-        success: false,
-        message: "Não foi possível validar seu acesso. Tente novamente.",
-      };
-    }
-
-    if (!hasActiveProfile) {
-      await supabase.auth.signOut().catch(() => undefined);
-
-      return {
-        success: false,
-        message:
-          "Acesso não autorizado. Seu perfil está inativo ou não foi encontrado.",
-      };
-    }
+    const database = getDb();
+    [profile] = await database
+      .select({
+        id: profiles.id,
+        passwordHash: profiles.passwordHash,
+        status: profiles.status,
+      })
+      .from(profiles)
+      .where(sql`lower(${profiles.email}) = ${email}`)
+      .limit(1);
   } catch {
     return {
       success: false,
       message:
         "Não foi possível entrar. Verifique sua conexão e tente novamente.",
+    };
+  }
+
+  let passwordValid = false;
+
+  try {
+    passwordValid = await verifyPassword(
+      validation.data.password,
+      profile?.passwordHash,
+    );
+  } catch {
+    passwordValid = false;
+  }
+
+  if (!profile || !passwordValid) {
+    return {
+      success: false,
+      message: "E-mail ou senha inválidos.",
+    };
+  }
+
+  if (profile.status !== "ATIVO") {
+    return {
+      success: false,
+      message:
+        "Acesso não autorizado. Seu perfil está inativo ou não foi encontrado.",
+    };
+  }
+
+  try {
+    await createUserSession(profile.id);
+  } catch {
+    return {
+      success: false,
+      message: "Não foi possível entrar. Tente novamente.",
     };
   }
 

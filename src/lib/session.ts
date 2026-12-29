@@ -1,12 +1,14 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, gt } from "drizzle-orm";
 import { cacheLife } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getDb } from "@/db";
-import { profiles, type UserRole } from "@/db/schema";
+import { profiles, sessions, type UserRole } from "@/db/schema";
 import { isStaffRole } from "@/lib/roles";
-import { createClient } from "@/lib/supabase/server";
+import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/session-cookie";
 
 export type SessionUser = {
   id: string;
@@ -22,8 +24,58 @@ export type SessionState =
 
 const SIGN_OUT_PATH = "/auth/sign-out";
 
+/** Hash do token de sessão armazenado no banco (o token em claro nunca é salvo). */
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function getSessionCookieOptions(expiresAt: Date) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt,
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  };
+}
+
+/** Cria uma sessão no Postgres e grava o cookie HttpOnly no cliente. */
+export async function createUserSession(userId: string): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
+  const database = getDb();
+
+  await database.insert(sessions).values({
+    tokenHash: hashSessionToken(token),
+    userId,
+    expiresAt,
+  });
+
+  (await cookies()).set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(expiresAt));
+}
+
+/** Remove a sessão atual do banco e limpa o cookie do navegador. */
+export async function invalidateCurrentSession(): Promise<void> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  if (token) {
+    await getDb()
+      .delete(sessions)
+      .where(eq(sessions.tokenHash, hashSessionToken(token)));
+  }
+
+  cookieStore.set(SESSION_COOKIE_NAME, "", { maxAge: 0, path: "/" });
+}
+
+/** Revoga todas as sessões de um usuário (usado ao inativar ou excluir). */
+export async function deleteSessionsByUserId(userId: string): Promise<void> {
+  await getDb().delete(sessions).where(eq(sessions.userId, userId));
+}
+
 /**
- * Busca o perfil ativo de um usuário pelo id da identidade no Supabase Auth.
+ * Busca o perfil ativo de um usuário pelo id.
  */
 export async function getActiveProfileById(
   userId: string,
@@ -101,23 +153,48 @@ export async function resolveProfileForSignIn(
 }
 
 async function loadSessionState(): Promise<SessionState> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
 
-  if (error || !user) {
+  if (!token) {
     return { status: "unauthenticated" };
   }
 
-  const activeProfile = await getActiveProfileById(user.id);
+  const database = getDb();
+  const [row] = await database
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
+    })
+    .from(sessions)
+    .innerJoin(profiles, eq(sessions.userId, profiles.id))
+    .where(
+      and(
+        eq(sessions.tokenHash, hashSessionToken(token)),
+        gt(sessions.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
 
-  if (!activeProfile) {
+  if (!row) {
+    return { status: "unauthenticated" };
+  }
+
+  if (row.status !== "ATIVO") {
     return { status: "unauthorized" };
   }
 
-  return { status: "authenticated", user: activeProfile };
+  return {
+    status: "authenticated",
+    user: {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+    },
+  };
 }
 
 async function loadActiveProfile(): Promise<SessionUser | null> {

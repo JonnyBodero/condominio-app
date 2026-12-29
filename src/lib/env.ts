@@ -1,6 +1,11 @@
 import "server-only";
 import { z } from "zod";
 
+/**
+ * Conexão com o PostgreSQL local. No desenvolvimento, o docker-compose.yml
+ * expõe o Postgres 16 em postgresql://condominio:condominio@localhost:5433/condominio
+ * (porta host configurável via POSTGRES_PORT).
+ */
 const postgresUrl = z
   .string()
   .trim()
@@ -12,18 +17,6 @@ const postgresUrl = z
   );
 
 const envSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z
-    .string()
-    .trim()
-    .url("NEXT_PUBLIC_SUPABASE_URL deve ser uma URL válida"),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z
-    .string()
-    .trim()
-    .min(1, "NEXT_PUBLIC_SUPABASE_ANON_KEY é obrigatória"),
-  SUPABASE_SERVICE_ROLE_KEY: z
-    .string()
-    .trim()
-    .min(1, "SUPABASE_SERVICE_ROLE_KEY é obrigatória"),
   DATABASE_URL: postgresUrl,
 });
 
@@ -41,9 +34,6 @@ export function getEnv(): Env {
   }
 
   const parsedEnv = envSchema.safeParse({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
     DATABASE_URL: process.env.DATABASE_URL,
   });
 

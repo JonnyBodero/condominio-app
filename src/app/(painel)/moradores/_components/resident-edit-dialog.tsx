@@ -140,8 +140,8 @@ function ResidentEditDialogContent({
         <DialogHeader>
           <DialogTitle>Editar morador</DialogTitle>
           <DialogDescription>
-            Atualize nome, e-mail de login e telefone. A alteração de e-mail é
-            sincronizada com o Supabase Auth.
+            Atualize nome, e-mail de login e telefone. O e-mail é atualizado
+            diretamente no perfil local.
           </DialogDescription>
         </DialogHeader>
 
@@ -184,8 +184,7 @@ function ResidentEditDialogContent({
                     />
                   </FormControl>
                   <FormDescription>
-                    Alterar o e-mail atualiza também a identidade de login no
-                    Supabase Auth.
+                    Alterar o e-mail atualiza a identidade de login do morador.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

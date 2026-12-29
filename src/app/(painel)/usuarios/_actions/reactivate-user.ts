@@ -5,7 +5,6 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -107,15 +106,6 @@ export async function reactivateUserAction(
             : "Este usuário já está ativo.",
         code: "INVALID_STATUS",
       };
-    }
-
-    try {
-      const supabaseAdmin = createAdminClient();
-      await supabaseAdmin.auth.admin.updateUserById(id, {
-        ban_duration: "none",
-      });
-    } catch {
-      // O status ATIVO no perfil já devolve o acesso na aplicação.
     }
 
     revalidateUserPaths();

@@ -14,7 +14,7 @@ const globalForDb = globalThis as unknown as {
 
 function getQueryClient() {
   if (!globalForDb.postgresClient) {
-    // `prepare: false` evita problemas de prepared statements em poolers do Supabase.
+    // `prepare: false` evita problemas de prepared statements em poolers.
     globalForDb.postgresClient = postgres(getEnv().DATABASE_URL, {
       prepare: false,
     });

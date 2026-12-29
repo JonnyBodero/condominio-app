@@ -4,9 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
-import { getAuthEmailErrorMessage, isEmailAlreadyRegisteredError } from "@/lib/auth-errors";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -14,7 +12,7 @@ import {
   type UserActionResult,
   type UserIdInput,
 } from "../schema";
-import { revalidateUserPaths } from "./shared";
+import { USER_INVITE_NOT_CONFIGURED_MESSAGE } from "./shared";
 
 export async function resendUserInviteAction(
   input: UserIdInput,
@@ -39,8 +37,6 @@ export async function resendUserInviteAction(
     const [user] = await database
       .select({
         id: profiles.id,
-        name: profiles.name,
-        email: profiles.email,
         status: profiles.status,
       })
       .from(profiles)
@@ -64,38 +60,10 @@ export async function resendUserInviteAction(
       };
     }
 
-    const supabaseAdmin = createAdminClient();
-    const { error: inviteError } =
-      await supabaseAdmin.auth.admin.inviteUserByEmail(user.email, {
-        data: { name: user.name },
-      });
-
-    if (inviteError) {
-      if (!isEmailAlreadyRegisteredError(inviteError)) {
-        return {
-          success: false,
-          message: getAuthEmailErrorMessage(inviteError),
-          code: "INVITE_FAILED",
-        };
-      }
-
-      const { error: recoveryError } =
-        await supabaseAdmin.auth.resetPasswordForEmail(user.email);
-
-      if (recoveryError) {
-        return {
-          success: false,
-          message: getAuthEmailErrorMessage(recoveryError),
-          code: "INVITE_FAILED",
-        };
-      }
-    }
-
-    revalidateUserPaths();
-
     return {
-      success: true,
-      message: "Convite reenviado com sucesso.",
+      success: false,
+      message: USER_INVITE_NOT_CONFIGURED_MESSAGE,
+      code: "INVITE_FAILED",
     };
   } catch {
     return {

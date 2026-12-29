@@ -3,9 +3,8 @@
 import { eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { profiles } from "@/db/schema";
+import { profiles, sessions } from "@/db/schema";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -85,6 +84,8 @@ export async function inactivateUserAction(
           .where(eq(profiles.id, id))
           .returning({ updatedAt: profiles.updatedAt });
 
+        await transaction.delete(sessions).where(eq(sessions.userId, id));
+
         return {
           kind: "ok",
           updatedAt: updated.updatedAt.toISOString(),
@@ -114,15 +115,6 @@ export async function inactivateUserAction(
         message: "Apenas usuários ativos podem ser inativados.",
         code: "INVALID_STATUS",
       };
-    }
-
-    try {
-      const supabaseAdmin = createAdminClient();
-      await supabaseAdmin.auth.admin.updateUserById(id, {
-        ban_duration: "876000h",
-      });
-    } catch {
-      // O status INATIVO no perfil já bloqueia o acesso na aplicação.
     }
 
     revalidateUserPaths();

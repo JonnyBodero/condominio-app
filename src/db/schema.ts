@@ -77,8 +77,9 @@ const timestamps = {
 };
 
 /**
- * Perfil de aplicação vinculado 1:1 a um usuário do Supabase Auth.
- * O `id` é o mesmo `auth.users.id`; o schema `auth` é gerenciado pelo Supabase.
+ * Perfil de aplicação com credenciais de autenticação local (scrypt) e id
+ * próprio. Usuários criados com senha nascem ATIVO; convites por e-mail não
+ * estão configurados no modo local.
  */
 export const profiles = pgTable(
   "profiles",
@@ -86,6 +87,7 @@ export const profiles = pgTable(
     id: uuid("id").primaryKey(),
     name: text("name").notNull(),
     email: text("email").notNull(),
+    passwordHash: text("password_hash"),
     phone: text("phone"),
     role: userRoleEnum("role").default("MORADOR").notNull(),
     status: userStatusEnum("status").default("CONVITE_PENDENTE").notNull(),
@@ -95,6 +97,29 @@ export const profiles = pgTable(
     uniqueIndex("profiles_email_lower_unique").on(sql`lower(${table.email})`),
     index("profiles_role_idx").on(table.role),
     index("profiles_status_idx").on(table.status),
+  ],
+);
+
+/**
+ * Sessões de autenticação própria. O `token_hash` é o SHA-256 do token
+ * aleatório enviado ao cliente em cookie HttpOnly; o token em claro nunca é
+ * persistido no banco.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("sessions_user_id_idx").on(table.userId),
+    index("sessions_expires_at_idx").on(table.expiresAt),
   ],
 );
 
@@ -271,12 +296,20 @@ export const fees = pgTable(
 );
 
 export const profilesRelations = relations(profiles, ({ many }) => ({
+  sessions: many(sessions),
   linkedUnits: many(residentUnits),
   authoredNotices: many(notices),
   authoredOccurrences: many(occurrences),
   occurrenceComments: many(occurrenceComments),
   occurrenceStatusChanges: many(occurrenceHistory),
   createdFees: many(fees),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(profiles, {
+    fields: [sessions.userId],
+    references: [profiles.id],
+  }),
 }));
 
 export const unitsRelations = relations(units, ({ many }) => ({
@@ -369,6 +402,8 @@ export type FeeStatus = (typeof feeStatusEnum.enumValues)[number];
 
 export type Profile = typeof profiles.$inferSelect;
 export type NewProfile = typeof profiles.$inferInsert;
+export type Session = typeof sessions.$inferSelect;
+export type NewSession = typeof sessions.$inferInsert;
 export type Unit = typeof units.$inferSelect;
 export type NewUnit = typeof units.$inferInsert;
 export type ResidentUnit = typeof residentUnits.$inferSelect;

@@ -6,7 +6,6 @@ import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { isUniqueViolation } from "@/lib/db-errors";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -15,15 +14,12 @@ import {
   type ResidentUpdateInput,
 } from "../schema";
 import {
-  isEmailAlreadyRegisteredError,
   normalizeEmail,
   normalizePhone,
   revalidateResidentPaths,
   RESIDENT_CONFLICT_MESSAGE,
   RESIDENT_EMAIL_EXISTS_MESSAGE,
 } from "./shared";
-
-const AUTH_EMAIL_UPDATE_FAILED_ERROR = "AUTH_EMAIL_UPDATE_FAILED";
 
 type UpdateOutcome =
   | { kind: "ok"; updatedAt: string }
@@ -77,10 +73,7 @@ export async function updateResidentAction(
           return { kind: "conflict" };
         }
 
-        const emailChanged = email !== normalizeEmail(current.email);
-        const supabaseAdmin = emailChanged ? createAdminClient() : null;
-
-        if (emailChanged) {
+        if (email !== normalizeEmail(current.email)) {
           const [duplicate] = await transaction
             .select({ id: profiles.id })
             .from(profiles)
@@ -95,45 +88,18 @@ export async function updateResidentAction(
           if (duplicate) {
             return { kind: "duplicate-email" };
           }
-
-          const { error: authError } =
-            await supabaseAdmin!.auth.admin.updateUserById(id, {
-              email,
-              email_confirm: true,
-            });
-
-          if (authError) {
-            if (isEmailAlreadyRegisteredError(authError)) {
-              return { kind: "duplicate-email" };
-            }
-
-            throw new Error(AUTH_EMAIL_UPDATE_FAILED_ERROR);
-          }
         }
 
-        try {
-          const [updated] = await transaction
-            .update(profiles)
-            .set({ name, phone, email })
-            .where(eq(profiles.id, id))
-            .returning({ updatedAt: profiles.updatedAt });
+        const [updated] = await transaction
+          .update(profiles)
+          .set({ name, phone, email })
+          .where(eq(profiles.id, id))
+          .returning({ updatedAt: profiles.updatedAt });
 
-          return {
-            kind: "ok",
-            updatedAt: updated.updatedAt.toISOString(),
-          };
-        } catch (databaseError) {
-          if (emailChanged && supabaseAdmin) {
-            await supabaseAdmin.auth.admin
-              .updateUserById(id, {
-                email: current.email,
-                email_confirm: true,
-              })
-              .catch(() => undefined);
-          }
-
-          throw databaseError;
-        }
+        return {
+          kind: "ok",
+          updatedAt: updated.updatedAt.toISOString(),
+        };
       },
     );
 

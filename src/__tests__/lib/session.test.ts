@@ -1,8 +1,9 @@
 import { cacheLife } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getDb } from "@/db";
-import { createClient } from "@/lib/supabase/server";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 import {
   getActiveProfileById,
   getCurrentUser,
@@ -30,16 +31,16 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
+jest.mock("next/headers", () => ({
+  cookies: jest.fn(),
+}));
+
 jest.mock("@/db", () => ({
   getDb: jest.fn(),
 }));
 
-jest.mock("@/lib/supabase/server", () => ({
-  createClient: jest.fn(),
-}));
-
 const mockedGetDb = jest.mocked(getDb);
-const mockedCreateClient = jest.mocked(createClient);
+const mockedCookies = jest.mocked(cookies);
 const mockedRedirect = jest.mocked(redirect);
 const mockedCacheLife = jest.mocked(cacheLife);
 
@@ -84,14 +85,14 @@ function createDbMock(): DbMockState {
   const db: DbMock = {
     select: jest.fn(() => {
       const result = selectResults.shift() ?? [];
+      const chain: Record<string, unknown> = {};
 
-      return {
-        from: jest.fn(() => ({
-          where: jest.fn(() => ({
-            limit: jest.fn().mockResolvedValue(result),
-          })),
-        })),
-      };
+      chain.from = jest.fn(() => chain);
+      chain.innerJoin = jest.fn(() => chain);
+      chain.where = jest.fn(() => chain);
+      chain.limit = jest.fn().mockResolvedValue(result);
+
+      return chain;
     }),
     update: jest.fn(() => {
       const result = updateResults.shift() ?? [];
@@ -109,19 +110,33 @@ function createDbMock(): DbMockState {
   return { db, selectResults, updateResults };
 }
 
-function useDbMock(state: DbMockState): void {
+function applyDbMock(state: DbMockState): void {
   mockedGetDb.mockReturnValue(state.db as unknown as ReturnType<typeof getDb>);
 }
 
-function mockSupabaseAuth(
-  user: { id: string } | null,
-  error: unknown = null,
-): void {
-  mockedCreateClient.mockResolvedValue({
-    auth: {
-      getUser: jest.fn().mockResolvedValue({ data: { user }, error }),
-    },
-  } as unknown as Awaited<ReturnType<typeof createClient>>);
+function mockSessionCookie(token?: string): void {
+  mockedCookies.mockResolvedValue({
+    get: jest.fn((name: string) =>
+      name === SESSION_COOKIE_NAME && token
+        ? { name, value: token }
+        : undefined,
+    ),
+    set: jest.fn(),
+    delete: jest.fn(),
+  } as unknown as Awaited<ReturnType<typeof cookies>>);
+}
+
+function mockActiveSession(
+  profile: SessionUser,
+  options?: { status?: string },
+): DbMockState {
+  mockSessionCookie(`token-${profile.id}`);
+  const state = createDbMock();
+  state.selectResults.push([
+    { ...profile, status: options?.status ?? "ATIVO" },
+  ]);
+  applyDbMock(state);
+  return state;
 }
 
 beforeEach(() => {
@@ -132,7 +147,7 @@ describe("getActiveProfileById", () => {
   it("retorna o perfil ativo encontrado", async () => {
     const state = createDbMock();
     state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(getActiveProfileById("user-resident")).resolves.toEqual(
       residentProfile,
@@ -143,7 +158,7 @@ describe("getActiveProfileById", () => {
   it("retorna null quando o perfil não existe ou está inativo", async () => {
     const state = createDbMock();
     state.selectResults.push([]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(getActiveProfileById("user-inexistente")).resolves.toBeNull();
   });
@@ -153,7 +168,7 @@ describe("resolveProfileForSignIn", () => {
   it("retorna null quando o perfil não existe", async () => {
     const state = createDbMock();
     state.selectResults.push([]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(resolveProfileForSignIn("user-x")).resolves.toBeNull();
     expect(state.db.update).not.toHaveBeenCalled();
@@ -162,7 +177,7 @@ describe("resolveProfileForSignIn", () => {
   it("retorna null para perfil inativo sem atualizar o status", async () => {
     const state = createDbMock();
     state.selectResults.push([{ ...residentProfile, status: "INATIVO" }]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(
       resolveProfileForSignIn(residentProfile.id),
@@ -173,7 +188,7 @@ describe("resolveProfileForSignIn", () => {
   it("retorna o usuário de perfil ativo sem o campo status", async () => {
     const state = createDbMock();
     state.selectResults.push([{ ...adminProfile, status: "ATIVO" }]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(resolveProfileForSignIn(adminProfile.id)).resolves.toEqual(
       adminProfile,
@@ -185,7 +200,7 @@ describe("resolveProfileForSignIn", () => {
     const state = createDbMock();
     state.selectResults.push([{ ...residentProfile, status: "CONVITE_PENDENTE" }]);
     state.updateResults.push([residentProfile]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(
       resolveProfileForSignIn(residentProfile.id),
@@ -198,7 +213,7 @@ describe("resolveProfileForSignIn", () => {
     state.selectResults.push([{ ...residentProfile, status: "CONVITE_PENDENTE" }]);
     state.updateResults.push([]);
     state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(
       resolveProfileForSignIn(residentProfile.id),
@@ -211,7 +226,7 @@ describe("resolveProfileForSignIn", () => {
     state.selectResults.push([{ ...residentProfile, status: "CONVITE_PENDENTE" }]);
     state.updateResults.push([]);
     state.selectResults.push([]);
-    useDbMock(state);
+    applyDbMock(state);
 
     await expect(
       resolveProfileForSignIn(residentProfile.id),
@@ -220,8 +235,8 @@ describe("resolveProfileForSignIn", () => {
 });
 
 describe("getSessionState / getCurrentUser", () => {
-  it("retorna unauthenticated quando o Supabase reporta erro", async () => {
-    mockSupabaseAuth(null, new Error("token inválido"));
+  it("retorna unauthenticated quando não há cookie de sessão", async () => {
+    mockSessionCookie(undefined);
 
     await expect(getSessionState()).resolves.toEqual({
       status: "unauthenticated",
@@ -229,19 +244,19 @@ describe("getSessionState / getCurrentUser", () => {
     expect(mockedGetDb).not.toHaveBeenCalled();
   });
 
-  it("retorna unauthenticated quando não há usuário na sessão", async () => {
-    mockSupabaseAuth(null);
+  it("retorna unauthenticated quando a sessão não existe ou expirou no Postgres", async () => {
+    mockSessionCookie("token-expirado");
+    const state = createDbMock();
+    applyDbMock(state);
 
     await expect(getSessionState()).resolves.toEqual({
       status: "unauthenticated",
     });
+    expect(state.db.select).toHaveBeenCalledTimes(1);
   });
 
-  it("retorna unauthorized quando o usuário não tem perfil ativo", async () => {
-    mockSupabaseAuth({ id: "user-sem-perfil" });
-    const state = createDbMock();
-    state.selectResults.push([]);
-    useDbMock(state);
+  it("retorna unauthorized quando a sessão aponta para perfil inativo", async () => {
+    mockActiveSession(residentProfile, { status: "INATIVO" });
 
     await expect(getSessionState()).resolves.toEqual({
       status: "unauthorized",
@@ -249,10 +264,7 @@ describe("getSessionState / getCurrentUser", () => {
   });
 
   it("retorna authenticated com o perfil ativo e configura o cache privado", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(getSessionState()).resolves.toEqual({
       status: "authenticated",
@@ -262,30 +274,23 @@ describe("getSessionState / getCurrentUser", () => {
   });
 
   it("getCurrentUser retorna o usuário autenticado ou null", async () => {
-    mockSupabaseAuth({ id: adminProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([adminProfile]);
-    state.selectResults.push([]);
-    useDbMock(state);
+    mockActiveSession(adminProfile);
 
     await expect(getCurrentUser()).resolves.toEqual(adminProfile);
 
-    mockSupabaseAuth(null);
+    mockSessionCookie(undefined);
     await expect(getCurrentUser()).resolves.toBeNull();
   });
 
   it("getCurrentUserFresh lê o perfil ativo sem depender de cache", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(getCurrentUserFresh()).resolves.toEqual(residentProfile);
     expect(mockedCacheLife).not.toHaveBeenCalled();
   });
 
-  it("getCurrentUserFresh retorna null para sessão sem usuário", async () => {
-    mockSupabaseAuth(null);
+  it("getCurrentUserFresh retorna null para sessão sem cookie", async () => {
+    mockSessionCookie(undefined);
 
     await expect(getCurrentUserFresh()).resolves.toBeNull();
   });
@@ -293,17 +298,14 @@ describe("getSessionState / getCurrentUser", () => {
 
 describe("requireAuth / requireAdmin / requireResident", () => {
   it("requireAuth retorna o usuário autenticado", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireAuth()).resolves.toEqual(residentProfile);
     expect(mockedRedirect).not.toHaveBeenCalled();
   });
 
   it("requireAuth redireciona sessão ausente para sign-out motivo=sessao", async () => {
-    mockSupabaseAuth(null);
+    mockSessionCookie(undefined);
 
     await expect(requireAuth()).rejects.toThrow(
       "REDIRECT:/auth/sign-out?motivo=sessao",
@@ -314,10 +316,7 @@ describe("requireAuth / requireAdmin / requireResident", () => {
   });
 
   it("requireAuth redireciona perfil sem autorização para motivo=acesso-negado", async () => {
-    mockSupabaseAuth({ id: "user-sem-perfil" });
-    const state = createDbMock();
-    state.selectResults.push([]);
-    useDbMock(state);
+    mockActiveSession(residentProfile, { status: "INATIVO" });
 
     await expect(requireAuth()).rejects.toThrow(
       "REDIRECT:/auth/sign-out?motivo=acesso-negado",
@@ -328,103 +327,70 @@ describe("requireAuth / requireAdmin / requireResident", () => {
   });
 
   it("requireAuthFresh também valida a sessão sem cache", async () => {
-    mockSupabaseAuth({ id: adminProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([adminProfile]);
-    useDbMock(state);
+    mockActiveSession(adminProfile);
 
     await expect(requireAuthFresh()).resolves.toEqual(adminProfile);
 
-    mockSupabaseAuth(null);
+    mockSessionCookie(undefined);
     await expect(requireAuthFresh()).rejects.toThrow(
       "REDIRECT:/auth/sign-out?motivo=sessao",
     );
   });
 
   it("requireAdmin retorna o administrador autenticado", async () => {
-    mockSupabaseAuth({ id: adminProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([adminProfile]);
-    useDbMock(state);
+    mockActiveSession(adminProfile);
 
     await expect(requireAdmin()).resolves.toEqual(adminProfile);
     expect(mockedRedirect).not.toHaveBeenCalled();
   });
 
   it("requireAdmin redireciona morador para /painel", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireAdmin()).rejects.toThrow("REDIRECT:/painel");
     expect(mockedRedirect).toHaveBeenCalledWith("/painel");
   });
 
   it("requireAdmin bloqueia FUNCIONARIO nas rotas administrativas", async () => {
-    mockSupabaseAuth({ id: staffProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([staffProfile]);
-    useDbMock(state);
+    mockActiveSession(staffProfile);
 
     await expect(requireAdmin()).rejects.toThrow("REDIRECT:/painel");
   });
 
   it("requireAdminFresh redireciona morador para /painel", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireAdminFresh()).rejects.toThrow("REDIRECT:/painel");
   });
 
   it("requireAdminFresh bloqueia FUNCIONARIO", async () => {
-    mockSupabaseAuth({ id: staffProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([staffProfile]);
-    useDbMock(state);
+    mockActiveSession(staffProfile);
 
     await expect(requireAdminFresh()).rejects.toThrow("REDIRECT:/painel");
   });
 
   it("requireStaffOrAdmin permite ADMIN e FUNCIONARIO", async () => {
-    mockSupabaseAuth({ id: staffProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([staffProfile]);
-    useDbMock(state);
+    mockActiveSession(staffProfile);
 
     await expect(requireStaffOrAdmin()).resolves.toEqual(staffProfile);
 
-    mockSupabaseAuth({ id: adminProfile.id });
-    const adminState = createDbMock();
-    adminState.selectResults.push([adminProfile]);
-    useDbMock(adminState);
+    mockActiveSession(adminProfile);
 
     await expect(requireStaffOrAdmin()).resolves.toEqual(adminProfile);
   });
 
   it("requireStaffOrAdmin redireciona MORADOR para /painel", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireStaffOrAdmin()).rejects.toThrow("REDIRECT:/painel");
   });
 
   it("requireStaffOrAdminFresh permite FUNCIONARIO e bloqueia MORADOR", async () => {
-    mockSupabaseAuth({ id: staffProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([staffProfile]);
-    useDbMock(state);
+    mockActiveSession(staffProfile);
 
     await expect(requireStaffOrAdminFresh()).resolves.toEqual(staffProfile);
 
-    mockSupabaseAuth({ id: residentProfile.id });
-    const residentState = createDbMock();
-    residentState.selectResults.push([residentProfile]);
-    useDbMock(residentState);
+    mockActiveSession(residentProfile);
 
     await expect(requireStaffOrAdminFresh()).rejects.toThrow(
       "REDIRECT:/painel",
@@ -432,10 +398,7 @@ describe("requireAuth / requireAdmin / requireResident", () => {
   });
 
   it("requireAdminOrResident bloqueia FUNCIONARIO nas rotas financeiras", async () => {
-    mockSupabaseAuth({ id: staffProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([staffProfile]);
-    useDbMock(state);
+    mockActiveSession(staffProfile);
 
     await expect(requireAdminOrResident()).rejects.toThrow(
       "REDIRECT:/painel",
@@ -443,36 +406,24 @@ describe("requireAuth / requireAdmin / requireResident", () => {
   });
 
   it("requireAdminOrResident permite ADMIN e MORADOR", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireAdminOrResident()).resolves.toEqual(residentProfile);
 
-    mockSupabaseAuth({ id: adminProfile.id });
-    const adminState = createDbMock();
-    adminState.selectResults.push([adminProfile]);
-    useDbMock(adminState);
+    mockActiveSession(adminProfile);
 
     await expect(requireAdminOrResident()).resolves.toEqual(adminProfile);
   });
 
   it("requireResident retorna o morador autenticado", async () => {
-    mockSupabaseAuth({ id: residentProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([residentProfile]);
-    useDbMock(state);
+    mockActiveSession(residentProfile);
 
     await expect(requireResident()).resolves.toEqual(residentProfile);
     expect(mockedRedirect).not.toHaveBeenCalled();
   });
 
   it("requireResident redireciona administrador para /painel", async () => {
-    mockSupabaseAuth({ id: adminProfile.id });
-    const state = createDbMock();
-    state.selectResults.push([adminProfile]);
-    useDbMock(state);
+    mockActiveSession(adminProfile);
 
     await expect(requireResident()).rejects.toThrow("REDIRECT:/painel");
     expect(mockedRedirect).toHaveBeenCalledWith("/painel");

@@ -1,34 +1,27 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { invalidateCurrentSession } from "@/lib/session";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 
 const ALLOWED_REASONS = new Set(["sessao", "acesso-negado"]);
 
 /**
- * Encerra a sessão no servidor, limpa os cookies do Supabase Auth e redireciona
+ * Encerra a sessão no banco, limpa o cookie de sessão própria e redireciona
  * para o login. Também é usado quando a sessão expira ou o perfil fica inativo.
  */
 export async function GET(request: Request) {
-  const cookieStore = await cookies();
-  const authCookieNames = cookieStore
-    .getAll()
-    .filter((cookie) => cookie.name.startsWith("sb-"))
-    .map((cookie) => cookie.name);
-
   try {
-    const supabase = await createClient();
-    await supabase.auth.signOut();
+    await invalidateCurrentSession();
   } catch {
-    // Mesmo que o provedor falhe, os cookies locais são limpos abaixo.
+    // Mesmo que a remoção no banco falhe, o cookie local é limpo abaixo.
   }
 
-  for (const name of authCookieNames) {
-    try {
-      cookieStore.set(name, "", { maxAge: 0, path: "/" });
-    } catch {
-      // Sem permissão para alterar cookies: o redirecionamento ao login segue.
-    }
+  try {
+    const cookieStore = await cookies();
+    cookieStore.set(SESSION_COOKIE_NAME, "", { maxAge: 0, path: "/" });
+  } catch {
+    // Sem permissão para alterar cookies: o redirecionamento ao login segue.
   }
 
   const motivo = new URL(request.url).searchParams.get("motivo");

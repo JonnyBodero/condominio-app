@@ -4,8 +4,8 @@ import { createUserAction } from "@/app/(painel)/usuarios/_actions/create-user";
 import { deleteUserAction } from "@/app/(painel)/usuarios/_actions/delete-user";
 import { updateUserRoleAction } from "@/app/(painel)/usuarios/_actions/update-user-role";
 import { getDb } from "@/db";
+import { hashPassword } from "@/lib/password";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
@@ -15,8 +15,8 @@ jest.mock("@/lib/session", () => ({
   requireAdminFresh: jest.fn(),
 }));
 
-jest.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: jest.fn(),
+jest.mock("@/lib/password", () => ({
+  hashPassword: jest.fn(),
 }));
 
 jest.mock("@/db", () => ({
@@ -25,7 +25,7 @@ jest.mock("@/db", () => ({
 
 const mockedGetDb = jest.mocked(getDb);
 const mockedRequireAdminFresh = jest.mocked(requireAdminFresh);
-const mockedCreateAdminClient = jest.mocked(createAdminClient);
+const mockedHashPassword = jest.mocked(hashPassword);
 const mockedRevalidatePath = jest.mocked(revalidatePath);
 
 const UUID = "3f2b0c9e-6c1d-4a4e-9a2b-1c2d3e4f5a6b";
@@ -53,37 +53,20 @@ function createSelectChain(result: unknown[]) {
   return chain;
 }
 
-function mockSupabaseAdmin() {
-  const authAdmin = {
-    createUser: jest.fn().mockResolvedValue({
-      data: { user: { id: "auth-user-1" } },
-      error: null,
-    }),
-    inviteUserByEmail: jest.fn(),
-    deleteUser: jest.fn().mockResolvedValue({ error: null }),
-  };
-
-  mockedCreateAdminClient.mockReturnValue({
-    auth: { admin: authAdmin },
-  } as unknown as ReturnType<typeof createAdminClient>);
-
-  return authAdmin;
-}
-
 beforeEach(() => {
   jest.clearAllMocks();
   mockedRequireAdminFresh.mockResolvedValue(adminUser);
+  mockedHashPassword.mockResolvedValue("scrypt$16384$8$1$hash");
 });
 
 describe("createUserAction", () => {
-  it("cria usuário FUNCIONARIO ativo com senha e email_confirm", async () => {
+  it("cria usuário FUNCIONARIO ativo com passwordHash no profiles", async () => {
     const values = jest.fn().mockResolvedValue(undefined);
     const insert = jest.fn(() => ({ values }));
     mockedGetDb.mockReturnValue({
       select: jest.fn(() => createSelectChain([])),
       insert,
     } as unknown as ReturnType<typeof getDb>);
-    const authAdmin = mockSupabaseAdmin();
 
     await expect(
       createUserAction({
@@ -98,23 +81,37 @@ describe("createUserAction", () => {
       message: "Usuário criado com acesso ativo.",
     });
 
-    expect(authAdmin.createUser).toHaveBeenCalledWith({
-      email: "carla@example.com",
-      password: "secret123",
-      email_confirm: true,
-      user_metadata: { name: "Carla Lima" },
-    });
-    expect(authAdmin.inviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockedHashPassword).toHaveBeenCalledWith("secret123");
     expect(values).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "auth-user-1",
         name: "Carla Lima",
         email: "carla@example.com",
+        passwordHash: "scrypt$16384$8$1$hash",
         role: "FUNCIONARIO",
         status: "ATIVO",
       }),
     );
     expect(mockedRevalidatePath).toHaveBeenCalledWith("/usuarios");
+  });
+
+  it("recusa criação por convite no modo local", async () => {
+    mockedGetDb.mockReturnValue({
+      select: jest.fn(() => createSelectChain([])),
+    } as unknown as ReturnType<typeof getDb>);
+
+    await expect(
+      createUserAction({
+        name: "Carla Lima",
+        email: "carla@example.com",
+        role: "FUNCIONARIO",
+        mode: "INVITE",
+      }),
+    ).resolves.toMatchObject({
+      success: false,
+      code: "INVITE_FAILED",
+      message: expect.stringContaining("não está configurado no modo local"),
+    });
+    expect(mockedHashPassword).not.toHaveBeenCalled();
   });
 });
 
@@ -195,14 +192,12 @@ describe("deleteUserAction", () => {
     mockedGetDb.mockReturnValue({
       transaction,
     } as unknown as ReturnType<typeof getDb>);
-    const authAdmin = mockSupabaseAdmin();
 
     await expect(deleteUserAction({ id: UUID })).resolves.toMatchObject({
       success: false,
       code: "BLOCKED",
     });
     expect(deleteMock).not.toHaveBeenCalled();
-    expect(authAdmin.deleteUser).not.toHaveBeenCalled();
   });
 
   it("impede o administrador de excluir o próprio usuário", async () => {
@@ -213,5 +208,36 @@ describe("deleteUserAction", () => {
       code: "FORBIDDEN",
     });
     expect(mockedGetDb).not.toHaveBeenCalled();
+  });
+
+  it("exclui sessões, vínculos e perfil quando não há histórico", async () => {
+    const deleteWhere = jest.fn().mockResolvedValue(undefined);
+    const deleteMock = jest.fn(() => ({ where: deleteWhere }));
+    const selectResults: unknown[][] = [
+      [{ id: UUID }],
+      [{ total: 0 }],
+      [{ total: 0 }],
+      [{ total: 0 }],
+      [{ total: 0 }],
+      [{ total: 0 }],
+    ];
+    const transaction = jest.fn(async (callback: (tx: unknown) => unknown) =>
+      callback({
+        select: jest.fn(() =>
+          createSelectChain(selectResults.shift() ?? []),
+        ),
+        delete: deleteMock,
+      }),
+    );
+    mockedGetDb.mockReturnValue({
+      transaction,
+    } as unknown as ReturnType<typeof getDb>);
+
+    await expect(deleteUserAction({ id: UUID })).resolves.toEqual({
+      success: true,
+      message: "Usuário excluído com sucesso.",
+    });
+    expect(deleteMock).toHaveBeenCalledTimes(3);
+    expect(deleteWhere).toHaveBeenCalledTimes(3);
   });
 });

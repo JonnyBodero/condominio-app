@@ -11,11 +11,10 @@ import {
   occurrences,
   profiles,
   residentUnits,
+  sessions,
 } from "@/db/schema";
-import { isAuthUserNotFoundError } from "@/lib/auth-errors";
 import { isForeignKeyViolation } from "@/lib/db-errors";
 import { requireAdminFresh } from "@/lib/session";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { toFieldErrors } from "@/lib/zod-errors";
 
 import {
@@ -97,17 +96,12 @@ export async function deleteResidentAction(
         }
 
         await transaction
+          .delete(sessions)
+          .where(eq(sessions.userId, id));
+        await transaction
           .delete(residentUnits)
           .where(eq(residentUnits.residentId, id));
         await transaction.delete(profiles).where(eq(profiles.id, id));
-
-        const supabaseAdmin = createAdminClient();
-        const { error: authError } =
-          await supabaseAdmin.auth.admin.deleteUser(id);
-
-        if (authError && !isAuthUserNotFoundError(authError)) {
-          throw new Error("AUTH_USER_DELETE_FAILED");
-        }
 
         return { kind: "ok" };
       },

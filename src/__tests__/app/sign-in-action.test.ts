@@ -1,72 +1,71 @@
 import { revalidatePath } from "next/cache";
 
 import { signInAction } from "@/app/(auth)/login/_actions/sign-in";
-import { resolveProfileForSignIn, type SessionUser } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/db";
+import { verifyPassword } from "@/lib/password";
+import { createUserSession } from "@/lib/session";
 
 jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
 }));
 
-jest.mock("@/lib/session", () => ({
-  resolveProfileForSignIn: jest.fn(),
+jest.mock("@/db", () => ({
+  getDb: jest.fn(),
 }));
 
-jest.mock("@/lib/supabase/server", () => ({
-  createClient: jest.fn(),
+jest.mock("@/lib/password", () => ({
+  verifyPassword: jest.fn(),
+}));
+
+jest.mock("@/lib/session", () => ({
+  createUserSession: jest.fn(),
 }));
 
 const mockedRevalidatePath = jest.mocked(revalidatePath);
-const mockedCreateClient = jest.mocked(createClient);
-const mockedResolveProfile = jest.mocked(resolveProfileForSignIn);
+const mockedGetDb = jest.mocked(getDb);
+const mockedVerifyPassword = jest.mocked(verifyPassword);
+const mockedCreateUserSession = jest.mocked(createUserSession);
 
-const activeProfile: SessionUser = {
+const ACTIVE_PROFILE = {
   id: "user-1",
-  name: "Ana Silva",
-  email: "ana@example.com",
-  role: "MORADOR",
+  passwordHash: "scrypt$16384$8$1$hash",
+  status: "ATIVO",
 };
 
-type SupabaseMock = {
-  auth: {
-    signInWithPassword: jest.Mock;
-    signOut: jest.Mock;
-  };
-};
+function extractParamValue(chunk: unknown): unknown {
+  if (chunk && typeof chunk === "object" && "value" in chunk) {
+    return (chunk as { value: unknown }).value;
+  }
+  return chunk && typeof chunk === "object" ? "[obj]" : chunk;
+}
 
-function mockSupabase(overrides?: {
-  signInResult?: { data: { user: { id: string } | null }; error: unknown };
-  signOutRejects?: boolean;
-}): SupabaseMock {
-  const supabase: SupabaseMock = {
-    auth: {
-      signInWithPassword: jest.fn().mockResolvedValue(
-        overrides?.signInResult ?? {
-          data: { user: { id: activeProfile.id } },
-          error: null,
-        },
-      ),
-      signOut: overrides?.signOutRejects
-        ? jest.fn().mockRejectedValue(new Error("signOut falhou"))
-        : jest.fn().mockResolvedValue({ error: null }),
-    },
-  };
+function mockProfile(
+  row: {
+    id: string;
+    passwordHash: string | null;
+    status: string;
+  } | null = ACTIVE_PROFILE,
+) {
+  const limit = jest.fn().mockResolvedValue(row ? [row] : []);
+  const where = jest.fn((..._args: unknown[]) => ({ limit }));
+  const select = jest.fn(() => ({ from: jest.fn(() => ({ where })) }));
 
-  mockedCreateClient.mockResolvedValue(
-    supabase as unknown as Awaited<ReturnType<typeof createClient>>,
-  );
+  mockedGetDb.mockReturnValue({
+    select,
+  } as unknown as ReturnType<typeof getDb>);
 
-  return supabase;
+  return { select, where, limit };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockSupabase();
-  mockedResolveProfile.mockResolvedValue(activeProfile);
+  mockProfile();
+  mockedVerifyPassword.mockResolvedValue(true);
+  mockedCreateUserSession.mockResolvedValue(undefined);
 });
 
 describe("signInAction", () => {
-  it("retorna erros de validação sem chamar o Supabase", async () => {
+  it("retorna erros de validação sem consultar o banco", async () => {
     await expect(
       signInAction({ email: "invalido", password: "" }),
     ).resolves.toEqual({
@@ -77,39 +76,33 @@ describe("signInAction", () => {
         password: ["Informe sua senha"],
       },
     });
-    expect(mockedCreateClient).not.toHaveBeenCalled();
+    expect(mockedGetDb).not.toHaveBeenCalled();
+    expect(mockedVerifyPassword).not.toHaveBeenCalled();
+    expect(mockedCreateUserSession).not.toHaveBeenCalled();
   });
 
-  it("retorna erro quando o client Supabase não pode ser criado", async () => {
-    mockedCreateClient.mockRejectedValueOnce(new Error("sem env"));
-
-    await expect(
-      signInAction({ email: "ana@example.com", password: "secret" }),
-    ).resolves.toEqual({
-      success: false,
-      message: "Não foi possível entrar. Tente novamente.",
-    });
-  });
-
-  it("autentica com e-mail normalizado e redireciona para /painel por padrão", async () => {
-    const supabase = mockSupabase();
+  it("autentica com e-mail normalizado, cria sessão local e redireciona para /painel", async () => {
+    const { where } = mockProfile();
 
     await expect(
       signInAction({ email: "  Ana@Example.COM  ", password: "secret" }),
     ).resolves.toEqual({ success: true, redirectTo: "/painel" });
 
-    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({
-      email: "ana@example.com",
-      password: "secret",
-    });
-    expect(mockedResolveProfile).toHaveBeenCalledWith(activeProfile.id);
+    expect(where).toHaveBeenCalledTimes(1);
+    const condition = where.mock.calls[0][0] as { queryChunks: unknown[] };
+    expect(JSON.stringify(condition.queryChunks.map(extractParamValue))).toContain(
+      "ana@example.com",
+    );
+    expect(mockedVerifyPassword).toHaveBeenCalledWith(
+      "secret",
+      ACTIVE_PROFILE.passwordHash,
+    );
+    expect(mockedCreateUserSession).toHaveBeenCalledWith(ACTIVE_PROFILE.id);
     expect(mockedRevalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("retorna credenciais inválidas quando o Supabase rejeita o login", async () => {
-    const supabase = mockSupabase({
-      signInResult: { data: { user: null }, error: new Error("invalid") },
-    });
+  it("retorna credenciais inválidas quando a senha não confere", async () => {
+    mockedVerifyPassword.mockResolvedValueOnce(false);
 
     await expect(
       signInAction({ email: "ana@example.com", password: "errada" }),
@@ -118,14 +111,26 @@ describe("signInAction", () => {
       message: "E-mail ou senha inválidos.",
     });
 
-    expect(mockedResolveProfile).not.toHaveBeenCalled();
-    expect(supabase.auth.signOut).not.toHaveBeenCalled();
+    expect(mockedCreateUserSession).not.toHaveBeenCalled();
     expect(mockedRevalidatePath).not.toHaveBeenCalled();
   });
 
-  it("encerra a sessão e bloqueia perfil inexistente ou inativo", async () => {
-    const supabase = mockSupabase();
-    mockedResolveProfile.mockResolvedValueOnce(null);
+  it("retorna credenciais inválidas quando o perfil não existe ou não tem senha", async () => {
+    mockProfile(null);
+
+    await expect(
+      signInAction({ email: "ana@example.com", password: "secret" }),
+    ).resolves.toEqual({
+      success: false,
+      message: "E-mail ou senha inválidos.",
+    });
+
+    expect(mockedVerifyPassword).toHaveBeenCalledWith("secret", undefined);
+    expect(mockedCreateUserSession).not.toHaveBeenCalled();
+  });
+
+  it("bloqueia perfil inativo mesmo com senha correta", async () => {
+    mockProfile({ ...ACTIVE_PROFILE, status: "INATIVO" });
 
     await expect(
       signInAction({ email: "ana@example.com", password: "secret" }),
@@ -135,43 +140,14 @@ describe("signInAction", () => {
         "Acesso não autorizado. Seu perfil está inativo ou não foi encontrado.",
     });
 
-    expect(supabase.auth.signOut).toHaveBeenCalledTimes(1);
+    expect(mockedCreateUserSession).not.toHaveBeenCalled();
     expect(mockedRevalidatePath).not.toHaveBeenCalled();
   });
 
-  it("encerra a sessão quando a validação do perfil falha", async () => {
-    const supabase = mockSupabase();
-    mockedResolveProfile.mockRejectedValueOnce(new Error("db fora"));
-
-    await expect(
-      signInAction({ email: "ana@example.com", password: "secret" }),
-    ).resolves.toEqual({
-      success: false,
-      message: "Não foi possível validar seu acesso. Tente novamente.",
+  it("retorna erro de conexão quando a consulta ao banco falha", async () => {
+    mockedGetDb.mockImplementationOnce(() => {
+      throw new Error("db fora");
     });
-
-    expect(supabase.auth.signOut).toHaveBeenCalledTimes(1);
-    expect(mockedRevalidatePath).not.toHaveBeenCalled();
-  });
-
-  it("não propaga erro do signOut ao bloquear acesso", async () => {
-    mockSupabase({ signOutRejects: true });
-    mockedResolveProfile.mockResolvedValueOnce(null);
-
-    await expect(
-      signInAction({ email: "ana@example.com", password: "secret" }),
-    ).resolves.toEqual({
-      success: false,
-      message:
-        "Acesso não autorizado. Seu perfil está inativo ou não foi encontrado.",
-    });
-  });
-
-  it("retorna erro de conexão quando o login lança exceção", async () => {
-    const supabase = mockSupabase();
-    supabase.auth.signInWithPassword.mockRejectedValueOnce(
-      new Error("network"),
-    );
 
     await expect(
       signInAction({ email: "ana@example.com", password: "secret" }),
@@ -180,6 +156,18 @@ describe("signInAction", () => {
       message:
         "Não foi possível entrar. Verifique sua conexão e tente novamente.",
     });
+  });
+
+  it("retorna erro quando a criação da sessão falha", async () => {
+    mockedCreateUserSession.mockRejectedValueOnce(new Error("insert falhou"));
+
+    await expect(
+      signInAction({ email: "ana@example.com", password: "secret" }),
+    ).resolves.toEqual({
+      success: false,
+      message: "Não foi possível entrar. Tente novamente.",
+    });
+    expect(mockedRevalidatePath).not.toHaveBeenCalled();
   });
 
   it("preserva caminho interno seguro em next", async () => {

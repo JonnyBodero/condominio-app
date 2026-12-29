@@ -52,11 +52,11 @@ const DEFAULT_VALUES: UserCreateFormInput = {
   name: "",
   email: "",
   role: "MORADOR",
-  mode: "INVITE",
+  mode: "PASSWORD",
   password: "",
 };
 
-/** Diálogo de criação de usuário com convite ou acesso ativo por senha. */
+/** Diálogo de criação de usuário com senha e acesso ativo. */
 export function UserCreateDialog(props: UserCreateDialogProps) {
   if (!props.open) {
     return null;
@@ -68,7 +68,7 @@ export function UserCreateDialog(props: UserCreateDialogProps) {
 function UserCreateDialogContent({ onOpenChange }: UserCreateDialogProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [mode, setMode] = useState<UserCreateMode>("INVITE");
+  const [mode, setMode] = useState<UserCreateMode>("PASSWORD");
   const [isPending, startTransition] = useTransition();
 
   const form = useForm<UserCreateFormInput>({
@@ -140,9 +140,8 @@ function UserCreateDialogContent({ onOpenChange }: UserCreateDialogProps) {
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
           <DialogDescription>
-            {mode === "PASSWORD"
-              ? "Crie o usuário com uma senha inicial e acesso imediatamente ativo, sem envio de e-mail."
-              : "Envie um convite por e-mail pelo Supabase Auth. O usuário ficará com o status Convite pendente."}
+            Crie o usuário com uma senha inicial e acesso imediatamente ativo,
+            sem envio de e-mail.
           </DialogDescription>
         </DialogHeader>
 
@@ -187,9 +186,7 @@ function UserCreateDialogContent({ onOpenChange }: UserCreateDialogProps) {
                     />
                   </FormControl>
                   <FormDescription>
-                    {mode === "PASSWORD"
-                      ? "Será usado como identidade de login."
-                      : "Use um e-mail real que possa receber o convite."}
+                    Será usado como identidade de login.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -246,14 +243,17 @@ function UserCreateDialogContent({ onOpenChange }: UserCreateDialogProps) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="INVITE">
-                          Enviar convite por e-mail
-                        </SelectItem>
                         <SelectItem value="PASSWORD">
                           Criar ativo com senha
                         </SelectItem>
+                        <SelectItem value="INVITE" disabled>
+                          Enviar convite por e-mail (não configurado)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
+                    <FormDescription>
+                      O envio de convites não está configurado no modo local.
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -309,7 +309,7 @@ function UserCreateDialogContent({ onOpenChange }: UserCreateDialogProps) {
                 ) : null}
                 {mode === "PASSWORD"
                   ? "Criar usuário ativo"
-                  : "Enviar convite"}
+                  : "Convite não configurado"}
               </Button>
             </DialogFooter>
           </form>
